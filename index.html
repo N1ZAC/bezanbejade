@@ -1,2416 +1,410 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
-  <head>
-    <script src="https://developer.eitaa.com/eitaa-web-app.js"></script>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
-    <title>🏎️ ماشین بازی</title>
-    <!-- Tailwind removed: pure CSS used instead -->
-    <style>
-      @font-face {
-        font-family: "Shabnam";
-        src: url("Shabnam.woff2") format("woff2");
-        font-weight: normal;
-        font-style: normal;
-        font-display: swap;
-      }
-      * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
-      body { margin: 0; overflow: hidden; font-family: "Vazirmatn","Shabnam","Segoe UI",sans-serif; direction: rtl; touch-action: pan-y; overscroll-behavior: none; -webkit-font-smoothing: antialiased; }
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="شتاب — مسابقه بی‌پایان جاده. سریع، روان و ساخته‌شده برای موبایل.">
+<!-- SDK وب‌اپ ایتا (همانند نسخهٔ اصلی؛ آفلاین/مرورگر عادی نادیده گرفته می‌شود) -->
+<script async src="https://developer.eitaa.com/eitaa-web-app.js"></script>
+<title>شتاب — مسابقه بی‌پایان</title>
+<link rel="manifest" href="manifest.json?v=8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23070b12'/%3E%3Cpath d='M14 40h36l-6-14H22z' fill='%23ffb020'/%3E%3Ccircle cx='23' cy='44' r='4' fill='%23fff'/%3E%3Ccircle cx='43' cy='44' r='4' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css?v=8">
+</head>
+<body>
 
-      /* ===== HUD CARDS (original CSS) ===== */
-      .card {
-        position: fixed; z-index: 20; text-align: center;
-        background: rgba(12,12,20,0.55); backdrop-filter: blur(16px);
-        padding: 8px 14px; min-width: 70px;
-        border: 1px solid rgba(255,255,255,0.08);
-        transition: all 0.3s ease; cursor: pointer;
-        top: calc(env(safe-area-inset-top, 28px) + 8px);
-      }
-      .card:hover { transform: scale(1.02); background: rgba(12,12,20,0.7); }
-      .card span {
-        display: block; font-size: 1.3rem; font-weight: 700; color: white;
-        margin-top: 2px; letter-spacing: -1px;
-        text-shadow: 0 0 15px rgba(0,0,0,0.3);
-        font-feature-settings: "tnum"; font-variant-numeric: tabular-nums;
-      }
-      .card::before { font-size: 0.6rem; display: block; letter-spacing: 2px; font-weight: 500; color: white; text-transform: uppercase; }
-      .score-card { left: 8px; border: 1px solid #6ee7b7; border-radius: 50px; }
-      .score-card::before { content: "امتیاز"; }
-      .score-card span { color: #6ee7b7; text-shadow: 0 0 10px rgba(110,231,183,0.3); }
-      .speed-card { right: 8px; border: 1px solid #f87171; border-radius: 50px; }
-      .speed-card::before { content: "سرعت"; }
-      .speed-card span { color: #f87171; text-shadow: 0 0 10px rgba(248,113,113,0.3); }
-      .card.paused-card { background: #7e7e7e; border-color: rgba(255,150,150,0.5); box-shadow: 0 0 20px rgba(255,100,100,0.3); }
-      @keyframes countPop { 0%{transform:scale(1);opacity:1} 50%{transform:scale(1.12);opacity:0.8} 100%{transform:scale(1);opacity:1} }
-      .card span { animation: countPop 0.15s ease-out; }
+<canvas id="stage" aria-hidden="true"></canvas>
+<div id="scrim" class="scrim"></div>
+<div class="damage-vignette" id="damageVignette"></div>
 
-      .best-card {
-        position: fixed; left: 50%; transform: translateX(-50%);
-        background: rgba(10,10,15,0.7); backdrop-filter: blur(12px);
-        padding: 6px 14px; border-radius: 20px; color: #ddcc88;
-        font-size: 0.65rem; font-weight: 500; z-index: 20;
-        border: 1px solid rgba(255,255,255,0.08);
-        white-space: nowrap; cursor: pointer; transition: 0.2s;
-        top: calc(env(safe-area-inset-top, 28px) + 38px);
-      }
-      .best-card:hover { background: rgba(255,255,200,0.15); border-color: rgba(255,215,0,0.3); }
-      .best-card span { font-size: 0.85rem; font-weight: 700; color: #ffe0a3; margin-left: 4px; }
+<!-- ══════════════ HUD ══════════════ -->
+<div id="hud" class="hud is-hidden">
+  <div class="hud-top">
+    <button class="hud-btn" id="btnPause" aria-label="توقف">
+      <svg viewBox="0 0 24 24" width="20" height="20"><rect x="7" y="5" width="3.5" height="14" rx="1.4" fill="currentColor"/><rect x="13.5" y="5" width="3.5" height="14" rx="1.4" fill="currentColor"/></svg>
+    </button>
 
-      .lives-display {
-        position: fixed; left: 50%; transform: translateX(-50%);
-        z-index: 21; display: flex; gap: 6px; pointer-events: none;
-        top: calc(env(safe-area-inset-top, 28px) + 8px);
-      }
-      .life-icon {
-        width: 28px; height: 28px; position: relative;
-        transition: all 0.3s;
-      }
-      .life-icon svg { width: 100%; height: 100%; }
-      .life-icon.active svg { filter: drop-shadow(0 0 6px rgba(255,80,80,0.6)); }
-      .life-icon.lost svg { opacity: 0.2; transform: scale(0.7); }
-      .ghost-overlay {
-        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-        z-index: 15; pointer-events: none; transition: background 0.05s;
-      }
-      #ghostCountdown {
-        display: none; position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%);
-        z-index: 9999; font-size: 4rem; font-weight: 700; color: rgba(180,200,255,0.5);
-        pointer-events: none; font-family: "Vazirmatn","Shabnam",monospace;
-        text-shadow: 0 0 30px rgba(150,180,255,0.3);
-      }
-
-      /* ===== ALL MODALS & OVERLAYS ===== */
-
-      .launcher-screen {
-        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-        background: #0a0a0c; z-index: 1000; display: flex; align-items: center;
-        justify-content: center; transition: opacity 0.4s ease; touch-action: auto;
-      }
-      .launcher-card {
-        background: rgba(16,16,22,0.95); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-        border-radius: 28px; width: 90%; max-width: 400px; padding: 34px 24px 38px;
-        text-align: center; border: 1px solid rgba(255,255,255,0.06);
-        box-shadow: 0 30px 60px rgba(0,0,0,0.5);
-        animation: launcherPop 0.5s cubic-bezier(0.34,1.56,0.64,1);
-      }
-      @keyframes launcherPop { 0%{transform:scale(0.9);opacity:0} 100%{transform:scale(1);opacity:1} }
-
-      .logo h1 { font-size: 1.8rem; font-weight: 600; letter-spacing: -0.5px; color: #f0f0f0; margin-bottom: 6px; }
-      .logo .play-count { font-size: 0.7rem; color: #555; margin-bottom: 18px; }
-      .logo .play-count span { color: #999; font-weight: 500; }
-
-      .control-badge {
-        background: rgba(255,255,255,0.03); padding: 14px 18px; border-radius: 20px;
-        display: inline-flex; flex-direction: column; gap: 6px; margin: 8px 0 4px;
-        font-size: 0.75rem; color: #777; width: 100%;
-        border: 1px solid rgba(255,255,255,0.04); line-height: 1.6;
-      }
-      .control-badge span { color: #aaa; }
-
-      .start-btn {
-        background: linear-gradient(135deg,#2a2a34,#1a1a22);
-        border: 1px solid rgba(255,255,255,0.08); padding: 14px 28px; border-radius: 40px;
-        display: inline-flex; align-items: center; justify-content: center; gap: 12px;
-        font-size: 1rem; font-weight: 500; color: white; cursor: pointer;
-        margin: 20px 0 16px; width: 80%; transition: all 0.25s ease;
-      }
-      .start-btn:hover { background: linear-gradient(135deg,#3a3a46,#2a2a34); transform: scale(1.02); border-color: rgba(255,255,255,0.15); }
-      .start-btn:active { transform: scale(0.96); }
-
-      .footer-buttons { display: flex; justify-content: center; gap: 14px; margin-top: 12px; }
-
-      .action-icon {
-        background: rgba(221,204,136,0.08); border: 1px solid rgba(221,204,136,0.2);
-        padding: 6px 18px; display: flex; flex-direction: row; align-items: center; gap: 8px;
-        border-radius: 100px; color: #ddcc88; cursor: pointer; font-size: 0.7rem; transition: all 0.25s ease;
-      }
-      .action-icon:hover { background: rgba(221,204,136,0.16); border-color: rgba(221,204,136,0.4); color: #fff; transform: translateY(-1px); }
-      .action-icon:active { transform: scale(0.95); }
-      .action-icon svg { width: 20px; height: 20px; stroke: #ddcc88; fill: none; stroke-width: 1.8; transition: 0.25s; }
-      .action-icon:hover svg { stroke: #fff; }
-      .action-icon span { font-size: 0.65rem; font-weight: 500; }
-
-      .gameover-screen {
-        position: fixed; width: 88%; max-width: 380px; top: 50%; left: 50%;
-        transform: translate(-50%,-50%); background: rgba(12,12,18,0.92);
-        backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px);
-        padding: 36px 28px 32px; border-radius: 28px; text-align: center; z-index: 200;
-        display: none; border: 1px solid rgba(255,255,255,0.06);
-        box-shadow: 0 30px 60px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.04);
-        animation: gameoverPop 0.4s cubic-bezier(0.34,1.56,0.64,1);
-      }
-      @keyframes gameoverPop {
-        0%{transform:translate(-50%,-50%) scale(0.85);opacity:0}
-        100%{transform:translate(-50%,-50%) scale(1);opacity:1}
-      }
-      .gameover-screen h1 { font-size: 1.8rem; font-weight: 600; color: #fff; margin-bottom: 6px; letter-spacing: -0.5px; }
-      .gameover-screen .stats { display: flex; flex-direction: column; justify-content: center; gap: 12px; margin: 16px 0 20px; }
-      .gameover-screen .stats div { background: rgba(255,255,255,0.04); padding: 10px 16px; border-radius: 16px; min-width: 70px; border: 1px solid rgba(255,255,255,0.04); }
-      .gameover-screen .stats div span { display: block; font-size: 1.4rem; font-weight: 700; color: #fff; line-height: 1.2; }
-      .gameover-screen .stats div .score-value { color: #6ee7b7; }
-      .gameover-screen .stats div .best-value { color: #ffd700; }
-      .gameover-screen .stats div .play-value { color: #88ccff; }
-      .gameover-screen .stats div small { font-size: 0.55rem; color: #666; text-transform: uppercase; letter-spacing: 0.5px; }
-      .gameover-screen .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
-      .gameover-screen button {
-        background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.06);
-        padding: 12px 22px; font-family: "Vazirmatn","Shabnam",monospace; border-radius: 40px;
-        cursor: pointer; color: #ccc; font-size: 0.85rem; font-weight: 600;
-        transition: all 0.25s ease; display: inline-block; flex: 1; min-width: 100px;
-        min-height: 44px;
-      }
-      .gameover-screen button:hover { background: rgba(255,255,255,0.12); color: #fff; transform: translateY(-1px); }
-      .gameover-screen .btn-primary { background: linear-gradient(135deg,#2a2a34,#1e1e26); color: #fff; border-color: rgba(255,255,255,0.08); }
-      .gameover-screen .btn-primary:hover { background: linear-gradient(135deg,#3a3a46,#2a2a34); border-color: rgba(255,255,255,0.15); }
-      .gameover-screen .btn-secondary { background: rgba(255,255,255,0.03); color: #888; }
-      .gameover-screen .btn-secondary:hover { background: rgba(255,255,255,0.08); color: #bbb; }
-
-      .pause-overlay {
-        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-        background: rgba(0,0,0,0.4); z-index: 150; display: none;
-        align-items: center; justify-content: space-between; flex-direction: column;
-      }
-      .pause-overlay svg { margin-top: 70%; }
-      .pause-overlay small { font-size: 0.9rem; color: rgba(171,171,171,0.5); margin-bottom: 40%; }
-
-      .tutorial-overlay {
-        position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 300;
-        display: flex; align-items: center; justify-content: center;
-        opacity: 0; visibility: hidden; pointer-events: none;
-        transition: opacity 0.4s ease, visibility 0.4s ease;
-      }
-      .tutorial-overlay.show { opacity: 0.7; visibility: visible; }
-      .tutorial-content { text-align: center; padding: 40px 48px; backdrop-filter: blur(16px); }
-      .tutorial-swipe { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
-      .tutorial-text { color: white; font-size: 1.15rem; margin-top: 24px; text-align: center; line-height: 1.7; }
-      .tutorial-text strong { color: #6ee7b7; }
-
-      @keyframes swipeRightAnim { 0%{transform:translateX(0);opacity:0.5} 50%{transform:translateX(30px);opacity:1} 100%{transform:translateX(0);opacity:0.5} }
-      @keyframes swipeLeftAnim { 0%{transform:translateX(0);opacity:0.5} 50%{transform:translateX(-30px);opacity:1} 100%{transform:translateX(0);opacity:0.5} }
-      .swipe-left { animation: swipeLeftAnim 2s ease-in-out infinite; }
-      .swipe-right { animation: swipeRightAnim 2s ease-in-out infinite; }
-
-      .tips-card {
-        position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 30;
-        background: rgba(10,10,18,0.85); backdrop-filter: blur(14px); border-radius: 16px;
-        padding: 14px 20px; display: flex; align-items: center; justify-content: space-between;
-        gap: 12px; border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 4px 20px rgba(0,0,0,0.3);
-        width: 92%; max-width: 600px; min-width: unset; cursor: pointer;
-        transition: all 0.3s ease; opacity: 0; animation: none;
-      }
-      .tips-card.show { opacity: 1; animation: tipsPop 0.4s ease-out; }
-      .tips-card.hide { opacity: 0; transition: opacity 0.3s ease; }
-      @keyframes tipsPop {
-        0%{transform:translateX(-50%) scale(0.8) translateY(20px);opacity:0}
-        100%{transform:translateX(-50%) scale(1) translateY(0);opacity:1}
-      }
-      .tips-card:hover { background: rgba(20,20,30,0.85); border-color: rgba(255,255,255,0.15); }
-      .tips-content { display: flex; align-items: center; gap: 10px; flex: 1; }
-      .tips-icon { color: #ffdd77; display: flex; align-items: center; flex-shrink: 0; }
-      .tips-icon svg { width: 20px; height: 20px; }
-      .tips-text { color: #e0e0e0; font-size: 0.8rem; line-height: 1.4; font-weight: 400; }
-      .tips-nav { display: flex; align-items: center; gap: 8px; }
-      .tips-btn {
-        background: rgba(255,255,255,0.06); border: none; color: #aaa; font-size: 1.2rem;
-        width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
-        display: flex; align-items: center; justify-content: center; transition: 0.2s;
-      }
-      .tips-btn:hover { background: rgba(255,255,255,0.15); color: #fff; }
-      .tips-counter { color: #666; font-size: 0.65rem; min-width: 32px; text-align: center; font-weight: 500; }
-
-      /* ===== GARAGE SCREEN ===== */
-      .garage-screen {
-        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-        background: #0a0a0c; z-index: 1000; display: none;
-        flex-direction: column; transition: opacity 0.4s ease; touch-action: auto;
-      }
-      .garage-screen.show { display: flex; }
-      .garage-topbar {
-        position: absolute; left: 12px; right: 12px; z-index: 10;
-        display: flex; justify-content: space-between; pointer-events: none;
-        top: calc(env(safe-area-inset-top, 28px) + 8px);
-      }
-      .garage-badge {
-        background: rgba(10,10,15,0.7); backdrop-filter: blur(12px);
-        padding: 8px 16px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.08);
-        color: #ddcc88; font-size: 0.8rem; font-weight: 500; white-space: nowrap;
-        display: flex; align-items: center; gap: 6px;
-      }
-      .garage-badge svg { width: 16px; height: 16px; flex-shrink: 0; }
-      .garage-badge span { font-weight: 700; color: #ffe0a3; }
-      .garage-car-viewport {
-        position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-        touch-action: none; cursor: grab;
-      }
-      .garage-car-viewport:active { cursor: grabbing; }
-      .garage-car-viewport canvas { display: block; width: 100% !important; height: 100% !important; }
-
-      .garage-bottom {
-        position: absolute; bottom: 0; left: 0; right: 0; z-index: 10;
-        display: flex; gap: 10px; padding: 12px 16px 20px;
-        background: linear-gradient(transparent, rgba(10,10,15,0.95) 30%);
-      }
-      .garage-btn {
-        flex: 1; border: none; border-radius: 16px; padding: 16px 10px;
-        font-family: "Vazirmatn","Shabnam",monospace; font-size: 0.85rem; font-weight: 600;
-        cursor: pointer; transition: all 0.2s ease; text-align: center;
-        display: flex; align-items: center; justify-content: center; gap: 6px;
-        min-height: 48px; /* touch target */
-      }
-      .garage-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
-      .garage-btn:active { transform: scale(0.95); }
-      .garage-btn-start {
-        flex: 1.5; background: linear-gradient(135deg,#2a6e2a,#1a4a1a);
-        color: #fff; border: 1px solid rgba(100,255,100,0.2);
-        font-size: 0.95rem;
-      }
-      .garage-btn-start:hover { background: linear-gradient(135deg,#3a8e3a,#2a6e2a); }
-      .garage-btn-upgrade, .garage-btn-settings {
-        background: rgba(255,255,255,0.06); color: #aaa;
-        border: 1px solid rgba(255,255,255,0.06);
-      }
-      .garage-btn-upgrade:hover, .garage-btn-settings:hover {
-        background: rgba(255,255,255,0.1); color: #fff;
-      }
-
-      .garage-channel {
-        position: absolute; top: 50px; left: 50%; transform: translateX(-50%);
-        z-index: 10; pointer-events: auto;
-      }
-      .channel-btn {
-        background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08);
-        border-radius: 20px; padding: 8px 20px; color: #aaa;
-        font-family: "Vazirmatn","Shabnam",monospace; font-size: 0.7rem;
-        cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 6px;
-        white-space: nowrap;
-      }
-      .channel-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
-      .channel-btn svg { width: 14px; height: 14px; }
-
-      .garage-title {
-        position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
-        font-size: 1.4rem; font-weight: 600; color: rgba(255,255,255,0.08);
-        letter-spacing: 4px; z-index: 5; pointer-events: none;
-        text-transform: uppercase;
-      }
-
-      .garage-panel {
-        position: absolute; bottom: 80px; left: 12px; right: 12px; z-index: 20;
-        background: rgba(12,12,18,0.95); backdrop-filter: blur(20px);
-        border-radius: 20px; border: 1px solid rgba(255,255,255,0.06);
-        padding: 14px; display: none; max-height: 50vh; overflow-y: auto;
-        box-shadow: 0 -10px 40px rgba(0,0,0,0.5);
-        animation: panelSlideUp 0.3s ease-out;
-        scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.1) transparent;
-      }
-      .garage-panel::-webkit-scrollbar { width: 4px; }
-      .garage-panel::-webkit-scrollbar-track { background: transparent; }
-      .garage-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
-      .garage-panel.show { display: block; }
-      @keyframes panelSlideUp { 0%{transform:translateY(20px);opacity:0} 100%{transform:translateY(0);opacity:1} }
-
-      .shop-colors {
-        display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
-        margin-bottom: 10px;
-      }
-      .shop-color-item {
-        position: relative; aspect-ratio: 1; border-radius: 50%;
-        border: 2px solid transparent; cursor: pointer; transition: all 0.2s;
-        display: flex; align-items: center; justify-content: center;
-      }
-      .shop-color-item.selected { border-color: #fff; transform: scale(1.1); box-shadow: 0 0 12px rgba(255,255,255,0.2); }
-      .shop-color-item.locked { opacity: 0.45; }
-      .shop-color-item .lock-icon {
-        position: absolute; bottom: -4px;
-        background: rgba(0,0,0,0.8); border-radius: 6px; padding: 1px 4px;
-        color: #ffdd77; white-space: nowrap; font-size: 0.55rem;
-        display: flex; align-items: center; gap: 2px;
-      }
-      .shop-color-item .lock-icon svg { width: 8px; height: 8px; }
-      .shop-color-item .check-icon {
-        position: absolute; top: -3px; right: -3px;
-        background: #4ade80; border-radius: 50%; width: 16px; height: 16px;
-        display: flex; align-items: center; justify-content: center;
-      }
-      .shop-color-item .check-icon svg { width: 10px; height: 10px; }
-
-      .shop-special { display: flex; gap: 6px; margin-bottom: 6px; }
-      .shop-special-btn {
-        flex: 1; border: 1px solid rgba(255,255,255,0.06); border-radius: 10px;
-        padding: 8px 6px; background: rgba(255,255,255,0.03); color: #999;
-        font-family: "Vazirmatn","Shabnam",monospace; font-size: 0.65rem; cursor: pointer;
-        transition: all 0.2s; text-align: center;
-        display: flex; align-items: center; justify-content: center; gap: 4px;
-      }
-      .shop-special-btn:hover { background: rgba(255,255,255,0.06); color: #ccc; }
-      .shop-special-btn.active { background: rgba(74,222,128,0.1); border-color: rgba(74,222,128,0.3); color: #4ade80; }
-      .shop-special-btn.locked { opacity: 0.4; }
-
-      .shop-label { text-align: center; color: #444; font-size: 0.6rem; }
-      .shop-divider { height: 1px; background: rgba(255,255,255,0.06); margin: 8px 0; }
-      .shop-section-label { color: #777; font-size: 0.65rem; margin-bottom: 6px; }
-
-      .location-grid {
-        display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px;
-      }
-      .location-item {
-        background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
-        border-radius: 12px; padding: 10px; cursor: pointer; transition: all 0.2s;
-        text-align: center; position: relative;
-      }
-      .location-item:hover { background: rgba(255,255,255,0.08); }
-      .location-item.selected { border-color: #4ade80; background: rgba(74,222,128,0.1); }
-      .location-item.locked { opacity: 0.5; }
-      .location-item .loc-name { color: #eee; font-size: 0.75rem; font-weight: 600; margin-bottom: 2px; }
-      .location-item .loc-desc { color: #888; font-size: 0.55rem; }
-      .location-item .loc-meta { color: #666; font-size: 0.5rem; margin-top: 4px; }
-      .location-item .loc-price {
-        position: absolute; top: 4px; left: 4px;
-        background: rgba(0,0,0,0.6); border-radius: 6px; padding: 1px 5px;
-        color: #ffdd77; font-size: 0.55rem;
-        display: flex; align-items: center; gap: 2px;
-      }
-      .location-item .loc-price svg { width: 8px; height: 8px; }
-
-      .location-screen {
-        position: fixed; inset: 0; z-index: 1010; background: #0a0a0f;
-        display: none; flex-direction: column;
-      }
-      .location-screen.show { display: flex; }
-      .loc-topbar {
-        display: flex; align-items: center; justify-content: space-between;
-        padding: 14px 16px; z-index: 5;
-      }
-      .loc-back-btn {
-        background: none; border: none; color: #aaa; font-family: "Vazirmatn","Shabnam",monospace;
-        font-size: 0.8rem; cursor: pointer; display: flex; align-items: center; gap: 6px;
-      }
-      .loc-back-btn:hover { color: #fff; }
-      .loc-title { color: #666; font-size: 0.8rem; }
-      .loc-carousel {
-        flex: 1; display: flex; align-items: center; overflow-x: auto;
-        scroll-snap-type: x mandatory; gap: 20px; padding: 0 40px;
-        scrollbar-width: none; -webkit-overflow-scrolling: touch; direction: ltr;
-      }
-      .loc-carousel::-webkit-scrollbar { display: none; }
-      .loc-card {
-        flex: 0 0 80%; max-width: 340px; scroll-snap-align: center;
-        border-radius: 20px; overflow: hidden; cursor: pointer;
-        transition: transform 0.3s, opacity 0.3s; position: relative;
-        border: 2px solid transparent;
-      }
-      .loc-card.active { border-color: #4ade80; transform: scale(1.03); }
-      .loc-card.locked { opacity: 0.5; }
-      .loc-card-preview {
-        height: 160px; display: flex; align-items: center; justify-content: center;
-        position: relative; overflow: hidden;
-      }
-      .loc-card-preview .loc-emoji { font-size: 3rem; }
-      .loc-card-info { padding: 12px; }
-      .loc-card-name { color: #eee; font-size: 1.1rem; font-weight: 700; margin-bottom: 4px; }
-      .loc-card-desc { color: #888; font-size: 0.75rem; margin-bottom: 8px; line-height: 1.5; }
-      .loc-card-meta { display: flex; gap: 8px; }
-      .loc-card-tag {
-        display: flex; align-items: center; gap: 4px; font-size: 0.65rem;
-        color: #666; background: rgba(255,255,255,0.05); padding: 4px 8px; border-radius: 8px;
-      }
-      .loc-card-tag svg { width: 12px; height: 12px; }
-      .loc-card-price {
-        position: absolute; top: 10px; left: 10px;
-        background: rgba(0,0,0,0.7); border-radius: 10px; padding: 4px 10px;
-        color: #ffdd77; font-size: 0.75rem; font-weight: 600;
-      }
-      .loc-card-check {
-        position: absolute; top: 10px; right: 10px;
-        background: rgba(74,222,128,0.8); border-radius: 50%; width: 22px; height: 22px;
-        display: flex; align-items: center; justify-content: center;
-      }
-      .loc-card-check svg { width: 14px; height: 14px; }
-      .loc-dots { display: flex; justify-content: center; gap: 8px; padding: 12px 0; direction: ltr; }
-      .loc-dot {
-        width: 8px; height: 8px; border-radius: 50%;
-        background: rgba(255,255,255,0.15); transition: all 0.3s;
-      }
-      .loc-dot.active { background: #4ade80; width: 20px; border-radius: 4px; }
-      .loc-play-btn {
-        margin: 0 20px 20px; padding: 16px; border: none; border-radius: 16px;
-        background: linear-gradient(135deg,#2a6e2a,#1a4a1a); color: #fff;
-        font-family: "Vazirmatn","Shabnam",monospace; font-size: 1rem; font-weight: 700;
-        cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
-        transition: all 0.2s; min-height: 50px;
-      }
-      .loc-play-btn:hover { background: linear-gradient(135deg,#3a8e3a,#2a6e2a); }
-
-      .settings-row {
-        display: flex; align-items: center; gap: 10px; padding: 6px 0;
-      }
-      .settings-row label { color: #999; font-size: 0.75rem; min-width: 60px; }
-      .settings-row input[type="range"] {
-        flex: 1; -webkit-appearance: none; height: 4px; border-radius: 2px;
-        background: rgba(255,255,255,0.1); outline: none;
-      }
-      .settings-row input[type="range"]::-webkit-slider-thumb {
-        -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
-        background: #4ade80; cursor: pointer; border: 2px solid #fff;
-      }
-      .settings-row .settings-label { color: #4ade80; font-size: 0.7rem; min-width: 40px; text-align: left; }
-
-      .settings-toggle {
-        display: flex; align-items: center; justify-content: space-between;
-        padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.03);
-      }
-      .settings-toggle:last-child { border-bottom: none; }
-      .settings-toggle span { color: #999; font-size: 0.75rem; }
-      .toggle-switch {
-        width: 36px; height: 20px; border-radius: 10px; cursor: pointer;
-        background: rgba(255,255,255,0.08); transition: background 0.3s;
-        position: relative; flex-shrink: 0;
-      }
-      .toggle-switch[data-on="true"] { background: rgba(74,222,128,0.35); }
-      .toggle-knob {
-        position: absolute; top: 2px; right: 2px;
-        width: 16px; height: 16px; border-radius: 50%;
-        background: #666; transition: all 0.3s;
-      }
-      .toggle-switch[data-on="true"] .toggle-knob {
-        right: auto; left: 2px; background: #4ade80;
-      }
-
-      @media (max-width:480px) {
-        .garage-btn { padding: 14px 8px; font-size: 0.8rem; min-height: 48px; }
-        .garage-panel { padding: 12px; bottom: 70px; }
-        .garage-badge { padding: 6px 12px; font-size: 0.7rem; }
-        .gameover-screen { padding: 28px 20px 24px; }
-        .gameover-screen h1 { font-size: 1.5rem; }
-        .gameover-screen .stats div { padding: 8px 12px; }
-        .gameover-screen .stats div span { font-size: 1.2rem; }
-        .loc-card { flex: 0 0 85%; }
-        .loc-play-btn { font-size: 0.95rem; padding: 14px; }
-        .tips-card { padding: 12px 14px; }
-        .tips-text { font-size: 0.75rem; }
-        .tips-icon svg { width: 18px; height: 18px; }
-        .tips-btn { width: 26px; height: 26px; }
-        .tutorial-text { font-size: 0.95rem; }
-      }
-      @media (max-width:320px) {
-        .garage-btn { padding: 12px 6px; font-size: 0.75rem; min-height: 44px; }
-        .garage-badge { padding: 4px 10px; font-size: 0.65rem; }
-        .tips-card { padding: 8px 12px; width: 94%; bottom: 12px; }
-        .tips-text { font-size: 0.7rem; }
-        .tips-btn { width: 22px; height: 22px; }
-        .tutorial-swipe svg { width: 45px; height: 45px; }
-        .tutorial-content { padding: 25px 25px; }
-      }
-    </style>
-  </head>
-
-  <body>
-    <!-- GARAGE SCREEN -->
-    <div class="garage-screen" id="garageScreen">
-      <div class="garage-topbar">
-        <div class="garage-badge"><svg viewBox="0 0 24 24" fill="none" stroke="#ddcc88" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M8 10h8M9 14h6"/></svg> <span id="coinsDisplay">0</span></div>
-        <div class="garage-badge"><svg viewBox="0 0 24 24" fill="none" stroke="#ddcc88" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 12h.01M10 12h.01"/></svg> <span id="garagePlayCount">0</span> تلاش</div>
-      </div>
-      <div class="garage-car-viewport" id="carViewport"></div>
-      <div class="garage-title">ماشین بازی</div>
-
-      <!-- Shop Panel -->
-      <div class="garage-panel" id="upgradePanel">
-        <div class="shop-colors" id="shopColors"></div>
-        <div class="shop-special">
-          <button class="shop-special-btn" id="randomColorBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M3 3l7 7M3 10l7-7M14 3l7 7M14 10l7-7M3 17l7-7M3 14l7 7M14 17l7-7M14 14l7 7"/></svg> رنگ تصادفی — 500</button>
-          <button class="shop-special-btn" id="customColorBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg> رنگ دلخواه — 300</button>
-        </div>
-        <input type="color" id="customColorPicker" value="#ff0000" style="display:none;width:100%;height:36px;border:none;border-radius:8px;cursor:pointer;background:transparent;" />
-        <div class="shop-divider"></div>
-        <div class="shop-section-label">رنگ چراغ</div>
-        <div class="shop-colors" id="headlightColors"></div>
-        <div class="shop-divider"></div>
-        <div class="shop-section-label">رنگ باله</div>
-        <div class="shop-colors" id="spoilerColors"></div>
-      </div>
-
-      <!-- Settings Panel -->
-      <div class="garage-panel" id="settingsPanel">
-        <div class="settings-row">
-          <label>گرافیک</label>
-          <input type="range" min="0" max="2" step="1" id="graphicsSlider" />
-          <span class="settings-label" id="graphicsLabel">متوسط</span>
-        </div>
-        <div class="settings-toggle">
-          <span>صدای امتیاز</span>
-          <div class="toggle-switch" id="toggleSoundScore" data-on="true"><div class="toggle-knob"></div></div>
-        </div>
-        <div class="settings-toggle">
-          <span>صدای تصادف</span>
-          <div class="toggle-switch" id="toggleSoundCrash" data-on="true"><div class="toggle-knob"></div></div>
-        </div>
-        <div class="settings-toggle">
-          <span>ابر ها</span>
-          <div class="toggle-switch" id="toggleClouds" data-on="true"><div class="toggle-knob"></div></div>
-        </div>
-        <div class="settings-toggle">
-          <span>سایه‌ها</span>
-          <div class="toggle-switch" id="toggleShadows" data-on="true"><div class="toggle-knob"></div></div>
-        </div>
-      </div>
-
-      <!-- Location Picker (full screen) -->
-      <div class="location-screen" id="locationScreen">
-        <div class="loc-topbar">
-          <button class="loc-back-btn" id="locBackBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> بازگشت</button>
-          <span class="loc-title">انتخاب مکان</span>
-          <button class="channel-btn" id="channelBtn2" style="font-size:0.6rem;padding:6px 12px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> کانال</button>
-        </div>
-        <div class="loc-carousel" id="locCarousel"></div>
-        <div class="loc-dots" id="locDots"></div>
-        <button class="loc-play-btn" id="locPlayBtn"><svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M5 3l14 9-14 9V3z"/></svg> شروع بازی</button>
-      </div>
-
-      <div class="garage-bottom">
-        <button class="garage-btn garage-btn-upgrade" id="upgradeBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg> فروشگاه</button>
-        <button class="garage-btn garage-btn-start" id="garageStartBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 9-14 9V3z"/></svg> شروع بازی</button>
-        <button class="garage-btn garage-btn-settings" id="settingsBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> تنظیمات</button>
-      </div>
-      <div class="garage-channel">
-        <button class="channel-btn" id="channelBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> به کانال ما بپیوندید</button>
-      </div>
+    <div class="hud-score-wrap">
+      <div class="hud-score" id="hudScore">0</div>
+      <div class="hud-combo" id="hudCombo"></div>
     </div>
 
-    <!-- HUD (original CSS) -->
-    <div class="card score-card" id="scoreCard">
-      <span id="scoreValue">0</span>
+    <div class="hud-side">
+      <div class="hud-chip"><i class="dot coin"></i><span id="hudCoins">0</span></div>
+      <div class="hud-chip"><i class="dot dist"></i><span id="hudDist">0</span><small>متر</small></div>
     </div>
-    <div class="card speed-card" id="speedCard">
-      <span id="speedValue">0</span>
-    </div>
-    <div class="best-card" id="bestCardTrigger">
-      بهترین امتیاز <span id="bestScoreValue">0</span>
-    </div>
-    <div class="lives-display" id="livesDisplay">
-      <span class="life-icon active"></span>
-      <span class="life-icon active"></span>
-      <span class="life-icon active"></span>
-    </div>
+  </div>
 
-    <!-- GAME OVER (CSS only) -->
-    <div class="gameover-screen" id="gameoverScreen">
-      <h1>تصادف</h1>
-      <div class="stats">
-        <div>
-          <span class="score-value" id="finalScore">0</span><small>امتیاز این بازی</small>
-        </div>
-        <div>
-          <span class="best-value" id="finalBestScore">0</span><small>بهترین امتیاز</small>
-        </div>
-        <div>
-          <span class="play-value" id="finalPlayCount">0</span><small>تعداد کل تلاش ها</small>
-        </div>
-      </div>
-      <div class="buttons">
-        <button class="btn-primary" id="restartButton">شروع دوباره</button>
-        <button class="btn-secondary" id="backToMenuButton">منو</button>
-      </div>
-    </div>
+  <div class="armor-wrap">
+    <div class="armor"><div class="armor-fill" id="armorFill"></div></div>
+    <div class="armor-label" id="armorLabel">سلامت</div>
+  </div>
 
-    <!-- PAUSE (CSS only) -->
-    <div class="pause-overlay" id="pauseOverlay">
-      <svg width="124" height="124" viewBox="0 0 24 24" fill="none">
-        <defs>
-          <linearGradient id="pauseGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#fff" stop-opacity="0.5" />
-            <stop offset="100%" stop-color="#ccc" stop-opacity="0.1" />
-          </linearGradient>
-        </defs>
-        <rect x="7" y="5" width="3" height="14" rx="1" fill="url(#pauseGrad)" />
-        <rect x="14" y="5" width="3" height="14" rx="1" fill="url(#pauseGrad)" />
+  <div class="draft-chip is-hidden" id="draftChip">کوران — نیترو سریع پر می‌شود</div>
+
+  <div class="chase-chip is-hidden" id="chaseChip">
+    <span class="chase-label">تعقیب پلیس</span>
+    <span class="chase-time" id="chaseTime">18</span>
+    <div class="chase-bar"><i id="chaseFill"></i></div>
+  </div>
+
+  <div class="power-row is-hidden" id="powerRow">
+    <div class="power-chip shield is-hidden" id="shieldChip">
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 7.4-7 9-4-1.6-7-4.6-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+      <span>سپر</span><b id="shieldTime">9</b>
+    </div>
+    <div class="power-chip x2 is-hidden" id="dblChip">
+      <span class="x2-mark">2×</span><span>امتیاز</span><b id="dblTime">10</b>
+    </div>
+  </div>
+
+  <div class="duel-hud is-hidden" id="duelHud">
+    <div class="duel-top">
+      <span>رقیب: <b id="duelName">—</b></span>
+      <span id="duelGap">۰ متر</span>
+    </div>
+    <div class="duel-track" id="duelTrack">
+      <i class="duel-finish"></i>
+      <i class="duel-dot rival" id="duelRivalDot"></i>
+      <i class="duel-dot me" id="duelMeDot"></i>
+    </div>
+    <div class="duel-sub">
+      <span>تو: <b id="duelMeDist">۰</b> متر</span>
+      <span>خط پایان: <b id="duelFinish">۰</b> متر</span>
+    </div>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="speedo">
+      <svg viewBox="0 0 120 66" class="speedo-arc">
+        <path d="M10 60a50 50 0 0 1 100 0" class="arc-bg"/>
+        <path d="M10 60a50 50 0 0 1 100 0" class="arc-fill" id="speedArc"/>
       </svg>
-      <small>برای ادامه بازی روی صفحه کلیک کنید</small>
+      <div class="speedo-num"><span id="speedNum">0</span><small>km/h</small></div>
     </div>
 
-    <!-- TUTORIAL (CSS only) -->
-    <div class="tutorial-overlay" id="tutorialOverlay">
-      <div class="tutorial-content">
-        <div class="tutorial-swipe">
-          <svg class="swipe-right" width="70" height="70" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="5" cy="12" r="1.5" fill="white" fill-opacity="0.6" />
-            <path d="M10 12H19" stroke="white" stroke-width="2" stroke-linecap="round" />
-            <path d="M15 8L19 12L15 16" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <svg class="swipe-left" width="70" height="70" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="19" cy="12" r="1.5" fill="white" fill-opacity="0.6" />
-            <path d="M14 12H5" stroke="white" stroke-width="2" stroke-linecap="round" />
-            <path d="M9 8L5 12L9 16" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </div>
-        <div class="tutorial-text">
-          برای تغییر مسیر به سمت <strong>راست</strong> یا <strong>چپ</strong> صفحه کلیک کنید
-        </div>
+    <div class="pedals">
+      <button class="pedal brake" id="btnBrake" aria-label="ترمز">
+        <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>
+        <span>ترمز</span>
+      </button>
+      <button class="pedal nitro" id="btnNitro" aria-label="نیترو">
+        <div class="nitro-fill" id="nitroFill"></div>
+        <svg viewBox="0 0 24 24" width="26" height="26"><path d="M13 2 4 14h6l-1 8 10-13h-6l1-7z" fill="currentColor"/></svg>
+        <span>نیترو</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="hint" id="hint">
+    <div class="hint-hand">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12V6.2a1.4 1.4 0 0 1 2.8 0V11"/><path d="M10.8 10.6V8.8a1.4 1.4 0 0 1 2.8 0v1.8"/><path d="M13.6 10.8V9.8a1.4 1.4 0 0 1 2.8 0v4.1c0 3.1-2 5.1-5 5.1h-1.1c-2 0-3.2-1-4.2-2.6L4.9 14a1.4 1.4 0 0 1 2.3-1.6l.8 1.1"/></svg>
+    </div>
+    <div class="hint-text" id="hintText">انگشتت را بکش؛ یا چپ و راست صفحه را بزن</div>
+  </div>
+
+  <div class="banner" id="banner"><span></span></div>
+  <div class="toast-float" id="floatText"></div>
+</div>
+
+<!-- ══════════════ HOME ══════════════ -->
+<section class="screen home" id="screen-home">
+  <div class="home-top">
+    <button class="pill pill-coin" id="btnDaily"><i class="dot coin"></i><span id="homeCoins">0</span><b class="badge is-hidden" id="dailyBadge">!</b></button>
+    <div class="home-top-spacer"></div>
+    <button class="channel-btn home-channel" id="btnChannel" aria-label="کانال ایتای ما">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      <span>کانال ما</span>
+    </button>
+    <button class="icon-btn" id="btnShare" aria-label="اشتراک">
+      <svg viewBox="0 0 24 24" width="19" height="19"><path d="M12 3v12M12 3 8 7M12 3l4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="icon-btn" id="btnSettings" aria-label="تنظیمات">
+      <svg viewBox="0 0 24 24" width="19" height="19"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+    </button>
+  </div>
+
+  <div class="home-hero">
+    <div class="brand">
+      <div class="brand-kicker">مسابقه بی‌پایان</div>
+      <h1 class="brand-title">شتاب</h1>
+      <div class="brand-rule"></div>
+    </div>
+    <div class="best-card" id="bestCard">
+      <span class="best-label">رکورد</span>
+      <b id="homeBest">0</b>
+    </div>
+    <div class="level-card" id="levelCard">
+      <div class="level-top">
+        <span class="level-name">سطح <b id="homeLevel">1</b><i id="homeLevelTitle">تازه‌کار</i></span>
+        <span class="level-xp" id="homeXpText">0 / 250</span>
       </div>
+      <div class="level-bar"><i id="homeXpFill"></i></div>
+    </div>
+  </div>
+
+  <!-- نکته‌ها (مثل نسخهٔ اصلی) -->
+  <div class="tips-card" id="tipsCard" role="button" aria-label="نکته بعدی">
+    <div class="tips-content">
+      <span class="tips-icon" id="tipsIcon" aria-hidden="true"></span>
+      <span class="tips-text" id="tipsText">در حال آماده‌سازی نکته…</span>
+    </div>
+    <div class="tips-nav">
+      <button class="tips-btn" id="tipsPrev" aria-label="نکته قبلی">‹</button>
+      <span class="tips-counter" id="tipsCounter">۱/۱</span>
+      <button class="tips-btn" id="tipsNext" aria-label="نکته بعدی">›</button>
+    </div>
+  </div>
+
+  <div class="home-bottom">
+    <div class="car-strip" id="carStrip">
+      <div class="car-strip-icon" id="homeCarName">پیکان</div>
+      <div class="car-strip-meta" id="homeCarMeta">کلاس اقتصادی</div>
     </div>
 
-    <!-- TIPS (CSS only) -->
-    <div class="tips-card" id="tipsCard">
-      <div class="tips-content">
-        <span class="tips-icon" id="tipsIcon">💡</span>
-        <span class="tips-text" id="tipsText">افسانه‌ها می‌گن اگر یه ابر به اندازه کافی پیدا کنی ممکنه بارون بباره!</span>
-      </div>
-      <div class="tips-nav">
-        <button class="tips-btn" id="tipsPrev">‹</button>
-        <span class="tips-counter" id="tipsCounter">1/10</span>
-        <button class="tips-btn" id="tipsNext">›</button>
-      </div>
+    <button class="btn-play" id="btnPlay">
+      <span class="btn-play-glow"></span>
+      <span class="btn-play-main">رانندگی</span>
+      <span class="btn-play-sub">بزن بریم</span>
+    </button>
+
+    <div class="home-grid">
+      <button class="tile" id="btnGarage">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 21V9l9-6 9 6v12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7 21v-7h10v7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+        <span>گاراژ</span>
+      </button>
+      <button class="tile" id="btnMissions">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M9 11l3 3 8-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+        <span>مأموریت</span>
+        <b class="tile-badge is-hidden" id="missionBadge"></b>
+      </button>
+      <button class="tile" id="btnRivals">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 21V4M5 5c3-2 6 2 10 0v7c-4 2-7-2-10 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 21V4M19 5c-2-1-3 0-4 1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>رقیب‌ها</span>
+        <b class="tile-badge is-hidden" id="rivalsBadge"></b>
+      </button>
+      <button class="tile" id="btnRoads">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 21 8 3M20 21 16 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M12 4v3M12 10v3M12 16v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>جاده‌ها</span>
+      </button>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-    <script>
-      try {
-      if (window.Eitaa && window.Eitaa.WebApp) {
-        try {
-          window.Eitaa.WebApp.ready();
-          window.Eitaa.WebApp.expand();
-        } catch(e) {}
-      }
-      } catch(e) {}
-    </script>
-    <script>
-      const THREE = window.THREE;
-      let bestScore = parseInt(localStorage.getItem("bestScore")) || 0;
-      let playCount = parseInt(localStorage.getItem("playCount")) || 0;
-      let currentFOV = 100;
-      let isDay = true;
-      let lastCycleChange = performance.now();
-      const CYCLE_DURATION = 30000;
-      let score = 0;
-      let gameRunning = false;
-      let currentLane = 1;
-      let gameSpeed = 0.3;
-      let spawnTimer = 0;
-      let time = 0;
-      let gamePaused = false;
-      let lives = 3;
-      let isGhost = false;
-      let ghostTimer = null;
-      let maxLives = 3;
-      let lastGameSpeed = 0.3;
-
-      // ===== FPS LIMITER (max 60) =====
-      let frameInterval = 1000 / 60;
-
-      // ===== GARAGE STATE =====
-      let coins = parseInt(localStorage.getItem("coins")) || 0;
-      let unlockedColors = JSON.parse(localStorage.getItem("unlockedColors")) || [0];
-      let selectedColorIndex = parseInt(localStorage.getItem("selectedColorIndex")) || 0;
-      let hasRandomColor = localStorage.getItem("hasRandomColor") === "true";
-      let hasCustomColor = localStorage.getItem("hasCustomColor") === "true";
-      let customColor = localStorage.getItem("customColor") || "#ff0000";
-      let graphicsQuality = localStorage.getItem("graphicsQuality") || "medium";
-      let headlightColor = localStorage.getItem("headlightColor") || "warm";
-      let spoilerColor = localStorage.getItem("spoilerColor") || "dark";
-      let unlockedHeadlights = JSON.parse(localStorage.getItem("unlockedHeadlights")) || ["warm"];
-      let unlockedSpoilers = JSON.parse(localStorage.getItem("unlockedSpoilers")) || ["dark"];
-      let selectedLocation = localStorage.getItem("selectedLocation") || "forest";
-      let unlockedLocations = JSON.parse(localStorage.getItem("unlockedLocations")) || ["forest", "forest_hard"];
-      let soundScore = localStorage.getItem("soundScore") !== "false";
-      let soundCrash = localStorage.getItem("soundCrash") !== "false";
-      let showClouds = localStorage.getItem("showClouds") !== "false";
-      let showShadows = localStorage.getItem("showShadows") !== "false";
-      const COLOR_PRICES = [0, 50, 50, 50, 75, 50, 75, 50, 50, 50];
-      const COLOR_NAMES = ["قهوه‌ای","فیروزه‌ای","صورتی","نارنجی","بنفش","سبز","یشمی","صورتی روشن","لیمویی","آبی"];
-      const playerColorHex = [0x8b5a2b, 0x22ddff, 0xff3366, 0xffaa33, 0xaa44ff, 0x33ff99, 0x33ffcc, 0xff44aa, 0x88ff44, 0x44aaff];
-
-      // ===== LOCATIONS =====
-      const locations = [
-        { id: "forest", name: "جاده جنگلی", price: 0, lives: 3, skyColor: 0x87ceeb, fogColor: 0x87ceeb, roadColor: 0x2a2a3e, grassColor: 0x3a7a3a, treeColors: [0x4caf50,0x5cbd50,0x45a040,0x55aa45,0x66bb6a,0x388e3c], desc: "جاده‌ای آرام میان درختان سبز. مناسب برای شروع" },
-        { id: "forest_hard", name: "جنگل سخت", price: 0, lives: 1, skyColor: 0x87ceeb, fogColor: 0x87ceeb, roadColor: 0x2a2a3e, grassColor: 0x3a7a3a, treeColors: [0x4caf50,0x5cbd50,0x45a040,0x55aa45,0x66bb6a,0x388e3c], desc: "همون جنگل ولی فقط یک جون!" },
-        { id: "mountain", name: "جاده کوهستانی", price: 200, lives: 3, skyColor: 0xaabbcc, fogColor: 0x99aabb, roadColor: 0x3a3a44, grassColor: 0x667766, treeColors: [0x556644,0x667755,0x445533], desc: "کوه‌های بلند و هوای مه‌آلود" },
-        { id: "city", name: "بزرگراه شهری", price: 300, lives: 3, skyColor: 0x99aacc, fogColor: 0x8899aa, roadColor: 0x222233, grassColor: 0x445544, treeColors: [0x556655,0x667766,0x445544], desc: "بین ساختمان‌های شهر" },
-        { id: "highway", name: "اتوبان سرعت", price: 500, lives: 3, skyColor: 0x7799bb, fogColor: 0x6688aa, roadColor: 0x1a1a22, grassColor: 0x556655, treeColors: [0x556644,0x667755], desc: "اتوبان با گارد ریل فلزی" },
-        { id: "highway_rev", name: "اتوبان برعکس", price: 700, lives: 3, skyColor: 0x6677aa, fogColor: 0x5566aa, roadColor: 0x1a1a22, grassColor: 0x556655, treeColors: [0x556644,0x667755], desc: "ماشین‌ها به سمتت میان! سرعت وحشتناک" },
-      ];
-      let currentLoc = locations.find(l => l.id === selectedLocation) || locations[0];
-
-      // ===== SOUND SYSTEM (Web Audio API) =====
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      function resumeAudio() { if (audioCtx.state === "suspended") audioCtx.resume(); }
-      function playTone(freq, duration, type, vol) {
-        const o = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        o.type = type || "sine";
-        o.frequency.value = freq;
-        g.gain.setValueAtTime(vol || 0.15, audioCtx.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-        o.connect(g); g.connect(audioCtx.destination);
-        o.start(); o.stop(audioCtx.currentTime + duration);
-      }
-      function sfxStart() { resumeAudio(); playTone(440, 0.1, "sine", 0.12); setTimeout(() => playTone(660, 0.15, "sine", 0.12), 100); setTimeout(() => playTone(880, 0.2, "sine", 0.1), 200); try { window.Eitaa?.WebApp?.HapticFeedback?.impactOccurred("medium"); } catch(e){} }
-      function sfxScore() { if (!soundScore) return; resumeAudio(); playTone(400, 0.15, "sine", 0.1); setTimeout(() => playTone(800, 0.1, "sine", 0.08), 80); setTimeout(() => playTone(1200, 0.08, "sine", 0.06), 150); try { window.Eitaa?.WebApp?.HapticFeedback?.impactOccurred("light"); } catch(e){} }
-      function sfxCrash() { if (!soundCrash) return; resumeAudio(); playTone(200, 0.3, "sawtooth", 0.15); playTone(150, 0.4, "square", 0.08); try { window.Eitaa?.WebApp?.HapticFeedback?.impactOccurred("heavy"); } catch(e){} }
-      function sfxClick() { resumeAudio(); playTone(600, 0.05, "sine", 0.06); }
-      function sfxCoin() { resumeAudio(); playTone(1200, 0.08, "sine", 0.1); setTimeout(() => playTone(1600, 0.1, "sine", 0.08), 80); }
-      function sfxUnlock() { resumeAudio(); playTone(523, 0.12, "sine", 0.1); setTimeout(() => playTone(659, 0.12, "sine", 0.1), 120); setTimeout(() => playTone(784, 0.15, "sine", 0.1), 240); }
-
-      const scoreEl = document.getElementById("scoreValue");
-      const speedEl = document.getElementById("speedValue");
-      const finalScoreEl = document.getElementById("finalScore");
-      const finalBestScoreEl = document.getElementById("finalBestScore");
-      const finalPlayCountEl = document.getElementById("finalPlayCount");
-      const gameoverScreen = document.getElementById("gameoverScreen");
-      const pauseOverlay = document.getElementById("pauseOverlay");
-      const scoreCard = document.getElementById("scoreCard");
-      const speedCard = document.getElementById("speedCard");
-      const tipsCard = document.getElementById("tipsCard");
-      document.getElementById("bestScoreValue").innerText = bestScore;
-
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x87ceeb);
-      scene.fog = new THREE.FogExp2(0x87ceeb, 0.00018);
-      const camera = new THREE.PerspectiveCamera(100, window.innerWidth / window.innerHeight, 0.1, 350);
-      camera.position.set(0, 2.4, 5.2);
-      const renderer = new THREE.WebGLRenderer({ antialias: true });
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFShadowMap;
-      document.body.appendChild(renderer.domElement);
-
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
-      scene.add(ambientLight);
-      const mainLight = new THREE.DirectionalLight(0xfff5e6, 1.0);
-      mainLight.position.set(0, 18, -8);
-      mainLight.castShadow = true;
-      mainLight.shadow.mapSize.width = 256;
-      mainLight.shadow.mapSize.height = 256;
-      mainLight.shadow.camera.near = 0.5;
-      mainLight.shadow.camera.far = 30;
-      mainLight.shadow.camera.left = -8;
-      mainLight.shadow.camera.right = 8;
-      mainLight.shadow.camera.top = 8;
-      mainLight.shadow.camera.bottom = -8;
-      scene.add(mainLight);
-      const fillLight = new THREE.PointLight(0x88aacc, 0.15);
-      fillLight.position.set(0, 3, 0);
-      scene.add(fillLight);
-      const carLight = new THREE.SpotLight(0xffaa66, 0.7);
-      carLight.position.set(0, 0.5, 1.8);
-      carLight.angle = 0.6;
-      carLight.penumbra = 0.4;
-      carLight.distance = 50;
-      carLight.decay = 1.2;
-      carLight.castShadow = false;
-      const carLightTarget = new THREE.Object3D();
-      carLightTarget.position.set(0, 0.3, -10);
-      scene.add(carLightTarget);
-      carLight.target = carLightTarget;
-      carLight.intensity = 0;
-
-      const starGeo = new THREE.BufferGeometry();
-      const starPositions = new Float32Array(800 * 3);
-      for (let i = 0; i < 800; i++) {
-        starPositions[i * 3] = (Math.random() - 0.5) * 600;
-        starPositions[i * 3 + 1] = (Math.random() - 0.5) * 180 + 20;
-        starPositions[i * 3 + 2] = (Math.random() - 0.5) * 250 - 120;
-      }
-      starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
-      const starsMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.13, transparent: true, opacity: 0 });
-      const stars = new THREE.Points(starGeo, starsMaterial);
-      scene.add(stars);
-
-      const roadMaterial = new THREE.MeshStandardMaterial({ color: 0x2a2a3e, roughness: 0.55, metalness: 0.3 });
-      const road = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 400), roadMaterial);
-      road.rotation.x = -Math.PI / 2; road.position.y = -0.12; road.receiveShadow = true;
-      scene.add(road);
-      const lineMaterial = new THREE.MeshStandardMaterial({ color: 0xffdd99, emissive: 0x442200 });
-      const laneLines = [];
-      for (let z = -300; z <= 90; z += 15) {
-        const line = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.01, 1.3), lineMaterial);
-        line.position.set(0, -0.03, z); scene.add(line); laneLines.push(line);
-      }
-      const edgeMat = new THREE.MeshStandardMaterial({ color: 0xffaa77 });
-      const leftEdge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.01, 400), edgeMat);
-      leftEdge.position.set(-5, -0.03, -100); scene.add(leftEdge); laneLines.push(leftEdge);
-      const rightEdge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.01, 400), edgeMat);
-      rightEdge.position.set(5, -0.03, -100); scene.add(rightEdge); laneLines.push(rightEdge);
-      const grassMat = new THREE.MeshStandardMaterial({ color: 0x3a7a3a });
-      const leftGrass = new THREE.Mesh(new THREE.PlaneGeometry(40, 350), grassMat);
-      leftGrass.rotation.x = -Math.PI / 2; leftGrass.position.set(-25.5, -0.08, 0); leftGrass.receiveShadow = true; scene.add(leftGrass);
-      const rightGrass = new THREE.Mesh(new THREE.PlaneGeometry(40, 350), grassMat);
-      rightGrass.rotation.x = -Math.PI / 2; rightGrass.position.set(25.5, -0.08, 0); rightGrass.receiveShadow = true; scene.add(rightGrass);
-      const gravelMat = new THREE.MeshStandardMaterial({ color: 0x8b7355, roughness: 0.9 });
-      const leftGravel = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 350), gravelMat);
-      leftGravel.rotation.x = -Math.PI / 2; leftGravel.position.set(-6.5, -0.09, 0); leftGravel.receiveShadow = true; scene.add(leftGravel);
-      const rightGravel = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 350), gravelMat);
-      rightGravel.rotation.x = -Math.PI / 2; rightGravel.position.set(6.5, -0.09, 0); rightGravel.receiveShadow = true; scene.add(rightGravel);
-
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.7 });
-      const bushMat = new THREE.MeshStandardMaterial({ color: 0x3a7a3a, roughness: 0.8 });
-      const trees = []; const positions = [];
-      const mapObjects = []; // moving objects
-      const bgObjects = []; // FIXED background objects (never move)
-      const staticRoadside = []; // static barriers/guardrails, never move
-
-      function clearMapObjects() {
-        mapObjects.forEach(o => scene.remove(o));
-        mapObjects.length = 0;
-        bgObjects.forEach(o => scene.remove(o));
-        bgObjects.length = 0;
-        staticRoadside.forEach(o => scene.remove(o));
-        staticRoadside.length = 0;
-        trees.forEach(t => scene.remove(t));
-        trees.length = 0;
-        positions.length = 0;
-      }
-
-      // ===== LOD SYSTEM =====
-      const lodObjects = [];
-      function updateLOD() {
-        const camZ = 5.2;
-        for (let i = 0; i < lodObjects.length; i++) {
-          const obj = lodObjects[i];
-          const dist = Math.abs(obj.position.z - camZ);
-          if (dist > 300) { obj.visible = false; continue; }
-          obj.visible = true;
-          if (dist > 180) { obj.scale.setScalar(0.4); }
-          else if (dist > 100) { obj.scale.setScalar(0.7); }
-          else { obj.scale.setScalar(1.0); }
-        }
-      }
-
-      // shared materials
-      const rockMat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.9 });
-      const metalMat = new THREE.MeshStandardMaterial({ color: 0x999999, metalness: 0.8, roughness: 0.2 });
-      const buildingMat = new THREE.MeshStandardMaterial({ color: 0x556677, roughness: 0.6 });
-      const glassMat = new THREE.MeshStandardMaterial({ color: 0xaaddff, metalness: 0.3, roughness: 0.1, transparent: true, opacity: 0.5 });
-      const lightPoleMat = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.5, roughness: 0.4 });
-      const barrierMat = new THREE.MeshStandardMaterial({ color: 0xccaa00, roughness: 0.5 });
-      // shared geometries (reduce GPU memory)
-      const geoBox1 = new THREE.BoxGeometry(1, 1, 1);
-      const geoCyl1 = new THREE.CylinderGeometry(1, 1, 1, 6);
-      const geoCone1 = new THREE.ConeGeometry(1, 1, 5);
-      const geoSphere1 = new THREE.SphereGeometry(1, 5, 4);
-      const geoDodeca = new THREE.DodecahedronGeometry(0.3, 0);
-
-      // ===== BACKGROUND SCENERY (fixed, large) =====
-      function createBackground(locId) {
-        const roadW = 6; // half-width of road = keep clear zone
-
-        if (locId === "mountain") {
-          // majestic background mountains with snow gradient
-          const rockMat2 = new THREE.MeshStandardMaterial({ color: 0x4a5a6a, roughness: 0.9 });
-          const snowMat2 = new THREE.MeshStandardMaterial({ color: 0xe8eef5, roughness: 0.15 });
-          const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf0f5ff, roughness: 0.1 });
-          for (let i = 0; i < 30; i++) {
-            const side = (i % 2 === 0) ? -1 : 1;
-            const x = side * (18 + i * 2.8 + Math.random() * 4);
-            const h = 7 + Math.random() * 12;
-            const w = 6 + Math.random() * 6;
-            // main mountain body
-            const mt = new THREE.Mesh(new THREE.ConeGeometry(w, h, 7), rockMat2);
-            mt.position.set(x, h / 2 - 1, -160 - Math.random() * 25);
-            scene.add(mt); bgObjects.push(mt);
-            // snow cap - covers upper 35%
-            if (h > 5) {
-              const snowH = h * 0.35;
-              const snow = new THREE.Mesh(new THREE.ConeGeometry(w * 0.5, snowH, 7), snowMat2);
-              snow.position.set(x, h * 0.72, -160 - Math.random() * 25);
-              scene.add(snow); bgObjects.push(snow);
-              // bright snow tip
-              const tip = new THREE.Mesh(new THREE.ConeGeometry(w * 0.25, snowH * 0.4, 5), snowCapMat);
-              tip.position.set(x, h * 0.88, -160 - Math.random() * 25);
-              scene.add(tip); bgObjects.push(tip);
-            }
-            // secondary peak
-            if (Math.random() > 0.5) {
-              const x2 = x + (Math.random() - 0.5) * 8;
-              const h2 = h * 0.6;
-              const w2 = w * 0.7;
-              const mt2 = new THREE.Mesh(new THREE.ConeGeometry(w2, h2, 6), new THREE.MeshStandardMaterial({ color: 0x556677, roughness: 0.85 }));
-              mt2.position.set(x2, h2 / 2 - 0.5, -160 - Math.random() * 25);
-              scene.add(mt2); bgObjects.push(mt2);
-              if (h2 > 5) {
-                const s2 = new THREE.Mesh(new THREE.ConeGeometry(w2 * 0.45, h2 * 0.35, 6), snowMat2);
-                s2.position.set(x2, h2 * 0.7, -160 - Math.random() * 25);
-                scene.add(s2); bgObjects.push(s2);
-              }
-            }
-          }
-        }
-
-        if (locId === "forest" || locId === "forest_hard") {
-          // BIG dense trees in background - no mountains
-          for (let i = 0; i < 50; i++) {
-            const side = (i % 2 === 0) ? -1 : 1;
-            const x = side * (roadW + 2 + i * 1.2 + Math.random() * 1.5);
-            const s = 1.2 + Math.random() * 1.5;
-            const tMat = new THREE.MeshStandardMaterial({ color: 0x1a5a1a, roughness: 0.8 });
-            const tree = new THREE.Mesh(new THREE.ConeGeometry(0.6 * s, 2.5 * s, 6), tMat);
-            tree.position.set(x, 1.2 * s, -90 - Math.random() * 15);
-            scene.add(tree); bgObjects.push(tree);
-            // trunk
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.15, 0.8 * s, 4), new THREE.MeshStandardMaterial({ color: 0x3d2817, roughness: 0.8 }));
-            trunk.position.set(x, 0.4 * s, -90 - Math.random() * 15);
-            scene.add(trunk); bgObjects.push(trunk);
-          }
-        }
-
-        if (locId === "forest_hard") {
-          // extra dense trees for hard mode
-          for (let i = 0; i < 30; i++) {
-            const side = (i % 2 === 0) ? -1 : 1;
-            const x = side * (roadW + 1 + i * 1.5 + Math.random() * 1.5);
-            const s = 1.0 + Math.random() * 1.0;
-            const tMat = new THREE.MeshStandardMaterial({ color: 0x2a6a2a, roughness: 0.8 });
-            const tree = new THREE.Mesh(new THREE.ConeGeometry(0.5 * s, 2.2 * s, 5), tMat);
-            tree.position.set(x, 1.1 * s, -70 - Math.random() * 20);
-            scene.add(tree); bgObjects.push(tree);
-          }
-        }
-
-        if (locId === "city") {
-          for (let i = 0; i < 30; i++) {
-            const side = (i % 2 === 0) ? -1 : 1;
-            const x = side * (10 + i * 2.5 + Math.random() * 2);
-            const h = 4 + Math.random() * 12;
-            const w = 1.5 + Math.random() * 2.5;
-            const bldg = new THREE.Mesh(new THREE.BoxGeometry(w, h, 2 + Math.random() * 2), new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.6, 0.12, 0.12 + Math.random() * 0.1), roughness: 0.7 }));
-            bldg.position.set(x, h / 2, -120 - Math.random() * 20);
-            scene.add(bldg); bgObjects.push(bldg);
-            for (let wy = 0.5; wy < h - 0.5; wy += 0.8) {
-              if (Math.random() > 0.4) {
-                const win = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.02), new THREE.MeshStandardMaterial({ color: 0xaaddff, emissive: 0x446688, emissiveIntensity: 0.3 }));
-                win.position.set(x, wy, -120 - Math.random() * 20 + 1.5);
-                scene.add(win); bgObjects.push(win);
-              }
-            }
-          }
-        }
-
-        if (locId === "highway" || locId === "highway_rev") {
-          const hillMat = new THREE.MeshStandardMaterial({ color: 0x445544, roughness: 0.8 });
-          for (let i = 0; i < 18; i++) {
-            const side = (i % 2 === 0) ? -1 : 1;
-            const x = side * (14 + i * 2 + Math.random() * 3);
-            const h = 2 + Math.random() * 5;
-            const hill = new THREE.Mesh(new THREE.ConeGeometry(5 + Math.random() * 4, h, 6), hillMat);
-            hill.position.set(x, h / 2 - 0.5, -150 - Math.random() * 15);
-            scene.add(hill); bgObjects.push(hill);
-          }
-        }
-      }
-
-      function createForestObjects() {
-        for (let z = -250; z <= 120; z += 28) {
-          [-1, 1].forEach(side => {
-            if (Math.random() > 0.2) {
-              const x = side * (7.2 + Math.random() * 2.5);
-              createTree(x, z + (Math.random() - 0.5) * 5);
-            }
-          });
-        }
-      }
-
-      function createMountainObjects() {
-        const pineMat = new THREE.MeshStandardMaterial({ color: 0x336633, roughness: 0.7 });
-        // pine trees along road
-        for (let z = -450; z <= 200; z += 40) {
-          [-1, 1].forEach(side => {
-            if (Math.random() > 0.3) {
-              const x = side * (7.5 + Math.random() * 2.5);
-              const s = 0.5 + Math.random() * 0.5;
-              const pine = new THREE.Mesh(new THREE.ConeGeometry(0.3 * s, 1.5 * s, 5), pineMat);
-              pine.position.set(x, 0.75 * s, z + (Math.random() - 0.5) * 3); scene.add(pine); mapObjects.push(pine);
-              const t = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.4, 4), trunkMat);
-              t.position.set(x, 0.2, z + (Math.random() - 0.5) * 3); scene.add(t); mapObjects.push(t);
-            }
-          });
-        }
-        // Creative element 1: wooden cabin
-        for (let i = 0; i < 3; i++) {
-          const side = (i % 2 === 0) ? -1 : 1;
-          const x = side * (8 + Math.random() * 2);
-          const z = -80 + i * 60 + Math.random() * 20;
-          const cabin = new THREE.Group();
-          const wall = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 1.5), new THREE.MeshStandardMaterial({ color: 0x8B5A2B, roughness: 0.8 }));
-          wall.position.y = 0.4; cabin.add(wall);
-          const roof2 = new THREE.Mesh(new THREE.ConeGeometry(1.1, 0.6, 4), new THREE.MeshStandardMaterial({ color: 0x666644, roughness: 0.7 }));
-          roof2.position.y = 1.1; roof2.rotation.y = Math.PI / 4; cabin.add(roof2);
-          const door = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.45, 0.05), new THREE.MeshStandardMaterial({ color: 0x553311 }));
-          door.position.set(0, 0.22, 0.76); cabin.add(door);
-          cabin.position.set(x, 0, z);
-          scene.add(cabin); mapObjects.push(cabin);
-        }
-        // Creative element 2: campfire with smoke
-        for (let i = 0; i < 4; i++) {
-          const side = (i % 2 === 0) ? -1 : 1;
-          const x = side * (6.5 + Math.random() * 1.5);
-          const z = -60 + i * 70 + Math.random() * 15;
-          const fire = new THREE.Group();
-          // stones around fire
-          for (let j = 0; j < 4; j++) {
-            const angle = (j / 6) * Math.PI * 2;
-            const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.08, 0), rockMat);
-            stone.position.set(Math.cos(angle) * 0.3, 0.04, Math.sin(angle) * 0.3);
-            fire.add(stone);
-          }
-          // logs
-          const logMat = new THREE.MeshStandardMaterial({ color: 0x4a3520 });
-          const logGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.4, 4);
-          const log = new THREE.Mesh(logGeo, logMat);
-          log.rotation.z = Math.PI / 2; log.position.y = 0.05; fire.add(log);
-          const log2 = new THREE.Mesh(logGeo, logMat);
-          log2.rotation.z = Math.PI / 2; log2.rotation.y = 0.8; log2.position.y = 0.05; fire.add(log2);
-          fire.position.set(x, 0, z);
-          scene.add(fire); mapObjects.push(fire);
-        }
-        // scattered rocks
-        for (let z = -200; z <= 120; z += 45) {
-          if (Math.random() > 0.5) {
-            const side = Math.random() > 0.5 ? -1 : 1;
-            const x = side * (6 + Math.random() * 0.5);
-            const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.2 + Math.random() * 0.25, 0), rockMat);
-            r.position.set(x, 0.12, z); scene.add(r); mapObjects.push(r);
-          }
-        }
-      }
-
-      function createCityObjects() {
-        const winMat = new THREE.MeshStandardMaterial({ color: 0xaaddff, emissive: 0x446688, emissiveIntensity: 0.3, transparent: true, opacity: 0.5 });
-        const lampMat = new THREE.MeshStandardMaterial({ color: 0xffffaa, emissive: 0xffff88, emissiveIntensity: 0.5 });
-        const bldgMats = [
-          new THREE.MeshStandardMaterial({ color: 0x3a3a4a, roughness: 0.7 }),
-          new THREE.MeshStandardMaterial({ color: 0x4a4a5a, roughness: 0.7 }),
-          new THREE.MeshStandardMaterial({ color: 0x353545, roughness: 0.7 }),
-          new THREE.MeshStandardMaterial({ color: 0x454555, roughness: 0.7 }),
-          new THREE.MeshStandardMaterial({ color: 0x3d3d4d, roughness: 0.7 }),
-          new THREE.MeshStandardMaterial({ color: 0x424252, roughness: 0.7 }),
-        ];
-        for (let z = -350; z <= 150; z += 40) {
-          [-1, 1].forEach(side => {
-            if (Math.random() > 0.25) {
-              const x = side * (7 + Math.random() * 3);
-              const w = 1.5 + Math.random() * 2;
-              const h = 2 + Math.random() * 6;
-              const d = 1.5 + Math.random() * 2;
-              const bldg = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bldgMats[Math.floor(Math.random() * bldgMats.length)]);
-              bldg.position.set(x, h / 2, z); scene.add(bldg); mapObjects.push(bldg);
-              for (let wy = 0.5; wy < h - 0.5; wy += 2) {
-                if (Math.random() > 0.3) {
-                  const win = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.25, 0.05), winMat);
-                  win.position.set(x + (side > 0 ? -w / 2 - 0.03 : w / 2 + 0.03), wy, z);
-                  win.rotation.y = side > 0 ? 0 : Math.PI; scene.add(win); mapObjects.push(win);
-                }
-              }
-            }
-          });
-        }
-        // light poles
-        for (let z = -300; z <= 120; z += 50) {
-          [-1, 1].forEach(side => {
-            const x = side * 5.5;
-            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.5, 6), lightPoleMat);
-            pole.position.set(x, 1.25, z); scene.add(pole); mapObjects.push(pole);
-            const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 4), lampMat);
-            lamp.position.set(x, 2.5, z); scene.add(lamp); mapObjects.push(lamp);
-          });
-        }
-      }
-
-      function createHighwayObjects() {
-        const postGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.6, 4);
-        const barGeo = new THREE.BoxGeometry(0.04, 0.05, 5);
-        for (let z = -300; z <= 150; z += 5) {
-          [-1, 1].forEach(side => {
-            const x = side * 5.3;
-            const post = new THREE.Mesh(postGeo, metalMat);
-            post.position.set(x, 0.3, z); scene.add(post); staticRoadside.push(post);
-            const bar = new THREE.Mesh(barGeo, metalMat);
-            bar.position.set(x, 0.55, z); scene.add(bar); staticRoadside.push(bar);
-          });
-        }
-        // sign poles (moving)
-        for (let z = -300; z <= 100; z += 150) {
-          const side = Math.random() > 0.5 ? -1 : 1;
-          const x = side * 5.5;
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.5, 6), lightPoleMat);
-          pole.position.set(x, 1.75, z); scene.add(pole); mapObjects.push(pole);
-          const sign = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 0.05), new THREE.MeshStandardMaterial({ color: 0x2255aa, roughness: 0.5 }));
-          sign.position.set(side > 0 ? x - 0.8 : x + 0.8, 3.5, z); scene.add(sign); mapObjects.push(sign);
-        }
-      }
-
-      function createCityBarriers() {
-        const bGeo = new THREE.BoxGeometry(0.25, 0.2, 1.0);
-        const bMat1 = new THREE.MeshStandardMaterial({ color: 0xff4444, roughness: 0.5 });
-        const bMat2 = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.5 });
-        for (let z = -300; z <= 200; z += 1.2) {
-          [-1, 1].forEach(side => {
-            const x = side * 5.0;
-            const idx = Math.floor((z + 300) / 1.2);
-            const b = new THREE.Mesh(bGeo, idx % 2 === 0 ? bMat1 : bMat2);
-            b.position.set(x, 0.1, z); scene.add(b); staticRoadside.push(b);
-          });
-        }
-      }
-
-      // yellow center line for highway (replaces white lane lines)
-      function applyHighwayLines() {
-        laneLines.forEach((line) => { line.material.color.setHex(0xddaa00); line.material.emissive.setHex(0x664400); });
-      }
-      function resetLaneLines() {
-        laneLines.forEach((line) => { line.material.color.setHex(0xffdd99); line.material.emissive.setHex(0x442200); });
-      }
-
-      // ===== CREATURES =====
-      const creatureBodyMat = new THREE.MeshStandardMaterial({ color: 0x886644, roughness: 0.8 });
-      const creatureDarkMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.9 });
-      const creatureWhiteMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.7 });
-      const creatureGeo = new THREE.BoxGeometry(0.3, 0.2, 0.4);
-      const creatureHeadGeo = new THREE.BoxGeometry(0.15, 0.15, 0.15);
-      const creatureLegGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.15, 4);
-
-      function createCreature(x, z, bodyMat, headColor) {
-        const g = new THREE.Group();
-        const body = new THREE.Mesh(creatureGeo, bodyMat); body.position.y = 0.25; g.add(body);
-        const head = new THREE.Mesh(creatureHeadGeo, new THREE.MeshStandardMaterial({ color: headColor || 0x886644, roughness: 0.8 }));
-        head.position.set(0, 0.32, 0.22); g.add(head);
-        [[-0.1, 0.08, 0.12], [0.1, 0.08, 0.12], [-0.1, 0.08, -0.12], [0.1, 0.08, -0.12]].forEach(([lx, ly, lz]) => {
-          const leg = new THREE.Mesh(creatureLegGeo, creatureDarkMat);
-          leg.position.set(lx, ly, lz); g.add(leg);
-        });
-        g.position.set(x, 0, z);
-        scene.add(g); mapObjects.push(g);
-        return g;
-      }
-
-      function createCreatures(locId) {
-        if (locId === "forest" || locId === "forest_hard") {
-          // sheep / bear
-          for (let i = 0; i < 6; i++) {
-            const side = Math.random() > 0.5 ? -1 : 1;
-            const x = side * (8 + Math.random() * 4);
-            const z = -200 + Math.random() * 200;
-            createCreature(x, z, creatureWhiteMat, 0xdddddd);
-          }
-          for (let i = 0; i < 2; i++) {
-            const side = Math.random() > 0.5 ? -1 : 1;
-            const x = side * (9 + Math.random() * 3);
-            const z = -80 + Math.random() * 160;
-            const bear = createCreature(x, z, creatureDarkMat, 0x443322);
-            bear.scale.set(1.4, 1.4, 1.4);
-          }
-        } else if (locId === "mountain") {
-          // eagle
-          for (let i = 0; i < 1; i++) {
-            const x = (Math.random() - 0.5) * 20;
-            const z = -50 + Math.random() * 100;
-            const eagle = new THREE.Group();
-            const body = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.2), new THREE.MeshStandardMaterial({ color: 0x553322, roughness: 0.7 }));
-            eagle.add(body);
-            const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, 0.6), new THREE.MeshStandardMaterial({ color: 0x443322, roughness: 0.7 }));
-            wingL.position.set(-0.3, 0, 0); eagle.add(wingL);
-            const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, 0.6), new THREE.MeshStandardMaterial({ color: 0x443322, roughness: 0.7 }));
-            wingR.position.set(0.3, 0, 0); eagle.add(wingR);
-            eagle.position.set(x, 8 + Math.random() * 3, z);
-            eagle.userData = { speed: 0.02 + Math.random() * 0.03, baseY: 8 + Math.random() * 3 };
-            scene.add(eagle); mapObjects.push(eagle);
-          }
-          // mountain goat
-          for (let i = 0; i < 3; i++) {
-            const side = Math.random() > 0.5 ? -1 : 1;
-            const x = side * (7 + Math.random() * 3);
-            createCreature(x, -50 + Math.random() * 100, creatureWhiteMat, 0xcccccc);
-          }
-        } else if (locId === "city") {
-          // pigeons
-          for (let i = 0; i < 4; i++) {
-            const x = (Math.random() - 0.5) * 8;
-            const z = -30 + Math.random() * 60;
-            const pigeon = new THREE.Group();
-            const body = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.18), new THREE.MeshStandardMaterial({ color: 0x888899, roughness: 0.6 }));
-            pigeon.add(body);
-            const head = new THREE.Mesh(new THREE.SphereGeometry(0.05, 4, 3), new THREE.MeshStandardMaterial({ color: 0x667766 }));
-            head.position.set(0, 0.04, 0.1); pigeon.add(head);
-            pigeon.position.set(x, 0.1, z);
-            pigeon.userData = { speed: 0.01 + Math.random() * 0.02, baseY: 0.1 };
-            scene.add(pigeon); mapObjects.push(pigeon);
-          }
-        } else if (locId === "highway") {
-          // birds in distance
-          for (let i = 0; i < 3; i++) {
-            const x = (Math.random() - 0.5) * 30;
-            const z = -80 + Math.random() * 160;
-            const bird = new THREE.Group();
-            const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.1), new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.7 }));
-            bird.add(body);
-            const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.01, 0.3), new THREE.MeshStandardMaterial({ color: 0x444444 }));
-            wingL.position.set(-0.15, 0, 0); bird.add(wingL);
-            const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.01, 0.3), new THREE.MeshStandardMaterial({ color: 0x444444 }));
-            wingR.position.set(0.15, 0, 0); bird.add(wingR);
-            bird.position.set(x, 6 + Math.random() * 2, z);
-            bird.userData = { speed: 0.03 + Math.random() * 0.02, baseY: 6 + Math.random() * 2 };
-            scene.add(bird); mapObjects.push(bird);
-          }
-        }
-      }
-
-      function createMapObjects(locId) {
-        clearMapObjects();
-        resetLaneLines();
-        createBackground(locId);
-        if (locId === "forest" || locId === "forest_hard") createForestObjects();
-        else if (locId === "mountain") createMountainObjects();
-        else if (locId === "city") { createCityObjects(); createCityBarriers(); }
-        else if (locId === "highway" || locId === "highway_rev") { createHighwayObjects(); applyHighwayLines(); }
-        createCreatures(locId);
-        // register map objects for LOD
-        mapObjects.forEach(obj => { if (!lodObjects.includes(obj)) lodObjects.push(obj); });
-        // disable matrix recalc for static objects (they never move)
-        staticRoadside.forEach(obj => { obj.matrixAutoUpdate = false; obj.updateMatrix(); });
-      }
-
-      function createTree(x, z) {
-        const scale = 0.5 + Math.random() * 0.7;
-        const color = currentLoc.treeColors[Math.floor(Math.random() * currentLoc.treeColors.length)];
-        const darkColor = new THREE.Color(color).multiplyScalar(0.7);
-        const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
-        const darkMat = new THREE.MeshStandardMaterial({ color: darkColor, roughness: 0.7 });
-        const type = Math.random();
-        if (type < 0.5) {
-          // ===== PINE TREE (3 layers) =====
-          const trunk = new THREE.Mesh(geoCyl1, trunkMat);
-          trunk.scale.set(0.12 * scale, 1.2 * scale, 0.12 * scale);
-          trunk.position.set(x, 0.6 * scale, z); scene.add(trunk); trees.push(trunk);
-          const f1 = new THREE.Mesh(geoCone1, darkMat);
-          f1.scale.set(0.9 * scale, 0.8 * scale, 0.9 * scale);
-          f1.position.set(x, 1.1 * scale, z); scene.add(f1); trees.push(f1);
-          const f2 = new THREE.Mesh(geoCone1, mat);
-          f2.scale.set(0.7 * scale, 0.7 * scale, 0.7 * scale);
-          f2.position.set(x, 1.7 * scale, z); scene.add(f2); trees.push(f2);
-          const f3 = new THREE.Mesh(geoCone1, mat);
-          f3.scale.set(0.45 * scale, 0.6 * scale, 0.45 * scale);
-          f3.position.set(x, 2.2 * scale, z); scene.add(f3); trees.push(f3);
-        } else if (type < 0.8) {
-          // ===== ROUND TREE (deciduous) =====
-          const trunk = new THREE.Mesh(geoCyl1, trunkMat);
-          trunk.scale.set(0.1 * scale, 1.0 * scale, 0.1 * scale);
-          trunk.position.set(x, 0.5 * scale, z); scene.add(trunk); trees.push(trunk);
-          const crown = new THREE.Mesh(geoSphere1, mat);
-          crown.scale.set(0.55 * scale, 0.5 * scale, 0.55 * scale);
-          crown.position.set(x, 1.3 * scale, z); scene.add(crown); trees.push(crown);
-          const crown2 = new THREE.Mesh(geoSphere1, darkMat);
-          crown2.scale.set(0.4 * scale, 0.35 * scale, 0.4 * scale);
-          crown2.position.set(x + 0.15 * scale, 1.5 * scale, z + 0.1 * scale);
-          scene.add(crown2); trees.push(crown2);
-        } else {
-          // ===== TALL PINE (slim, 4 layers) =====
-          const trunk = new THREE.Mesh(geoCyl1, trunkMat);
-          trunk.scale.set(0.08 * scale, 1.4 * scale, 0.08 * scale);
-          trunk.position.set(x, 0.7 * scale, z); scene.add(trunk); trees.push(trunk);
-          for (let i = 0; i < 4; i++) {
-            const layer = new THREE.Mesh(geoCone1, i < 2 ? darkMat : mat);
-            const s = (0.7 - i * 0.15) * scale;
-            layer.scale.set(s, 0.5 * scale, s);
-            layer.position.set(x, (1.2 + i * 0.45) * scale, z);
-            scene.add(layer); trees.push(layer);
-          }
-        }
-        positions.push({ x, z });
-        if (Math.random() > 0.5) {
-          const bush = new THREE.Mesh(geoSphere1, bushMat);
-          bush.scale.set(0.18 * scale, 0.12 * scale, 0.18 * scale);
-          bush.position.set(x + (Math.random() - 0.5) * 0.8, 0.08, z + (Math.random() - 0.5) * 0.8);
-          scene.add(bush); trees.push(bush); lodObjects.push(bush);
-        }
-        trees.slice(-5).forEach(t => { if (!lodObjects.includes(t)) lodObjects.push(t); });
-      }
-
-      // initial map objects
-      createMapObjects(selectedLocation);
-
-      // ===== CLOUDS (soft puffy style, mobile-optimized) =====
-      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 });
-      const puffGeo = new THREE.SphereGeometry(1, 5, 3);
-      const clouds = [];
-      function createCloud(x, y, z, scale = 1) {
-        const group = new THREE.Group();
-        const count = 3 + Math.floor(Math.random() * 3);
-        for (let i = 0; i < count; i++) {
-          const m = new THREE.Mesh(puffGeo, cloudMat);
-          const s = (0.6 + Math.random() * 0.6) * scale;
-          m.scale.set(s * (1 + Math.random() * 0.3), s * 0.55, s * (1 + Math.random() * 0.3));
-          m.position.set((Math.random() - 0.5) * scale * 2, (Math.random() - 0.5) * scale * 0.25, (Math.random() - 0.5) * scale * 1.2);
-          group.add(m);
-        }
-        group.position.set(x, y, z);
-        scene.add(group);
-        clouds.push({ group, speedX: 0.005 + Math.random() * 0.004, rangeX: 250, startX: x, yBase: y });
-      }
-      function initClouds() { for (let i = 0; i < 15; i++) { const x = (Math.random() - 0.5) * 350; const z = -60 + (i / 15) * 350 + (Math.random() - 0.5) * 25; const y = 14 + Math.random() * 7; const scale = 2.0 + Math.random() * 1.5; createCloud(x, y, z, scale); } }
-      initClouds();
-      function updateClouds() {
-        const speedFactor = 0.3 + gameSpeed * 0.08;
-        for (const c of clouds) {
-          c.group.position.x += c.speedX * speedFactor; c.group.position.z += 0.015 + gameSpeed * 0.015;
-          c.group.position.y = c.yBase + Math.sin(time * 0.015 + c.group.position.x * 0.0005) * 0.04;
-          if (c.group.position.z > 70) { c.group.position.z = -80 - Math.random() * 50; c.group.position.x = (Math.random() - 0.5) * 350; c.group.position.y = 14 + Math.random() * 7; c.startX = c.group.position.x; c.yBase = c.group.position.y; }
-          if (c.group.position.x > c.startX + c.rangeX) c.group.position.x = c.startX - c.rangeX;
-        }
-      }
-
-      const playerColors = [0x22ddff, 0xff3366, 0xffaa33, 0xaa44ff, 0x33ff99, 0xff6633, 0x33ffcc, 0xff44aa, 0x88ff44, 0x44aaff];
-      const playerCar = new THREE.Group();
-      const playerColor = playerColors[Math.floor(Math.random() * playerColors.length)];
-      // === Player Car (redesigned) ===
-      const bodyMatP = new THREE.MeshStandardMaterial({ color: playerColor, metalness: 0.9, roughness: 0.1, envMapIntensity: 1.5 });
-      const carBody = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.28, 2.4), bodyMatP);
-      carBody.position.y = 0.17; carBody.castShadow = true; carBody.receiveShadow = true; playerCar.add(carBody);
-      const hoodMat = new THREE.MeshStandardMaterial({ color: playerColor, metalness: 0.75, roughness: 0.2 });
-      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.7), hoodMat);
-      hood.position.set(0, 0.34, 0.85); hood.castShadow = true; playerCar.add(hood);
-      const cabinMat = new THREE.MeshStandardMaterial({ color: playerColor, metalness: 0.75, roughness: 0.2 });
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 0.95), cabinMat);
-      cabin.position.set(0, 0.42, -0.15); cabin.castShadow = true; playerCar.add(cabin);
-      const windshieldMat = new THREE.MeshStandardMaterial({ color: 0xaaddff, metalness: 0.9, roughness: 0.0, transparent: true, opacity: 0.35 });
-      const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.2, 0.04), windshieldMat);
-      windshield.position.set(0, 0.46, 0.34); windshield.rotation.x = -0.35; playerCar.add(windshield);
-      const rearWin = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.16, 0.04), windshieldMat);
-      rearWin.position.set(0, 0.44, -0.63); rearWin.rotation.x = 0.3; playerCar.add(rearWin);
-      const bumperMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.5, roughness: 0.5 });
-      const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.1, 0.12), bumperMat);
-      frontBumper.position.set(0, 0.08, 1.24); playerCar.add(frontBumper);
-      const grille = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.02), new THREE.MeshStandardMaterial({ color: 0x0a0a0a }));
-      grille.position.set(0, 0.12, 1.25); playerCar.add(grille);
-      const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.1, 0.12), bumperMat);
-      rearBumper.position.set(0, 0.08, -1.24); playerCar.add(rearBumper);
-      const skirtMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.3, roughness: 0.7 });
-      const leftSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 1.8), skirtMat);
-      leftSkirt.position.set(-0.58, 0.06, 0); playerCar.add(leftSkirt);
-      const rightSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 1.8), skirtMat);
-      rightSkirt.position.set(0.58, 0.06, 0); playerCar.add(rightSkirt);
-      const archMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9 });
-      [[-0.55,0.14,0.85],[0.55,0.14,0.85],[-0.55,0.14,-0.85],[0.55,0.14,-0.85]].forEach(([x,y,z]) => {
-        const a = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.35), archMat); a.position.set(x, y, z); playerCar.add(a);
-      });
-      const headMat = new THREE.MeshStandardMaterial({ color: 0xffffee, emissive: 0xffaa44, emissiveIntensity: 0.6 });
-      const leftHeadlight = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.05), headMat);
-      leftHeadlight.position.set(-0.42, 0.22, 1.24); playerCar.add(leftHeadlight);
-      const rightHeadlight = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.05), headMat);
-      rightHeadlight.position.set(0.42, 0.22, 1.24); playerCar.add(rightHeadlight);
-      const tailMat = new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0xff2200, emissiveIntensity: 0.4 });
-      const leftTaillight = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.04), tailMat);
-      leftTaillight.position.set(-0.38, 0.22, -1.24); playerCar.add(leftTaillight);
-      const rightTaillight = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.04), tailMat);
-      rightTaillight.position.set(0.38, 0.22, -1.24); playerCar.add(rightTaillight);
-      const centerTail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, 0.03), tailMat);
-      centerTail.position.set(0, 0.22, -1.24); playerCar.add(centerTail);
-      const exhaustMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.9, roughness: 0.2 });
-      const leftExhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.1, 8), exhaustMat);
-      leftExhaust.rotation.x = Math.PI / 2; leftExhaust.position.set(-0.22, 0.06, -1.3); playerCar.add(leftExhaust);
-      const rightExhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.1, 8), exhaustMat);
-      rightExhaust.rotation.x = Math.PI / 2; rightExhaust.position.set(0.22, 0.06, -1.3); playerCar.add(rightExhaust);
-      const spoilerMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, metalness: 0.9, roughness: 0.15 });
-      const spoilerWing = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.025, 0.15), spoilerMat);
-      spoilerWing.position.set(0, 0.48, -1.05); playerCar.add(spoilerWing);
-      const spoilerPoleL = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 6), spoilerMat);
-      spoilerPoleL.position.set(-0.28, 0.43, -1.05); playerCar.add(spoilerPoleL);
-      const spoilerPoleR = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 6), spoilerMat);
-      spoilerPoleR.position.set(0.28, 0.43, -1.05); playerCar.add(spoilerPoleR);
-      const mirrorMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, metalness: 0.6, roughness: 0.3 });
-      const leftMirror = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.08), mirrorMat);
-      leftMirror.position.set(-0.62, 0.38, 0.15); playerCar.add(leftMirror);
-      const rightMirror = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.08), mirrorMat);
-      rightMirror.position.set(0.62, 0.38, 0.15); playerCar.add(rightMirror);
-      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.4, roughness: 0.7 });
-      const rimMat = new THREE.MeshStandardMaterial({ color: 0x999999, metalness: 0.95, roughness: 0.05 });
-      const wheelGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.16, 16);
-      const rimGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.17, 8);
-      const wheelPositions = [[-0.58,0.1,0.85],[0.58,0.1,0.85],[-0.58,0.1,-0.85],[0.58,0.1,-0.85]];
-      wheelPositions.forEach(([x, y, z]) => {
-        const wheel = new THREE.Mesh(wheelGeo, wheelMat); wheel.rotation.z = Math.PI / 2; wheel.position.set(x, y, z); wheel.castShadow = true; playerCar.add(wheel);
-        const rim = new THREE.Mesh(rimGeo, rimMat); rim.rotation.z = Math.PI / 2; rim.position.set(x, y, z); playerCar.add(rim);
-      });
-      const leftHeadLight = new THREE.SpotLight(0xffaa66, 0); leftHeadLight.position.set(-0.42, 0.22, 1.3); leftHeadLight.angle = 0.6; leftHeadLight.penumbra = 0.4; leftHeadLight.distance = 25; leftHeadLight.decay = 1; leftHeadLight.intensity = 0; playerCar.add(leftHeadLight);
-      const leftHeadTarget = new THREE.Object3D(); leftHeadTarget.position.set(-0.42, 0.22, 10); playerCar.add(leftHeadTarget); leftHeadLight.target = leftHeadTarget;
-      const rightHeadLight = new THREE.SpotLight(0xffaa66, 0); rightHeadLight.position.set(0.42, 0.22, 1.3); rightHeadLight.angle = 0.6; rightHeadLight.penumbra = 0.4; rightHeadLight.distance = 25; rightHeadLight.decay = 1; rightHeadLight.intensity = 0; playerCar.add(rightHeadLight);
-      const rightHeadTarget = new THREE.Object3D(); rightHeadTarget.position.set(0.42, 0.22, 10); playerCar.add(rightHeadTarget); rightHeadLight.target = rightHeadTarget;
-      const leftTailLight = new THREE.SpotLight(0xff2200, 0); leftTailLight.position.set(-0.38, 0.22, -1.3); leftTailLight.angle = 0.5; leftTailLight.penumbra = 0.3; leftTailLight.distance = 15; leftTailLight.decay = 1; leftTailLight.intensity = 0; playerCar.add(leftTailLight);
-      const leftTailTarget = new THREE.Object3D(); leftTailTarget.position.set(-0.38, 0.22, -8); playerCar.add(leftTailTarget); leftTailLight.target = leftTailTarget;
-      const rightTailLight = new THREE.SpotLight(0xff2200, 0); rightTailLight.position.set(0.38, 0.22, -1.3); rightTailLight.angle = 0.5; rightTailLight.penumbra = 0.3; rightTailLight.distance = 15; rightTailLight.decay = 1; rightTailLight.intensity = 0; playerCar.add(rightTailLight);
-      const rightTailTarget = new THREE.Object3D(); rightTailTarget.position.set(0.38, 0.22, -8); playerCar.add(rightTailTarget); rightTailLight.target = rightTailTarget;
-      playerCar.rotation.y = Math.PI; playerCar.position.set(0, 0.05, 0); scene.add(playerCar);
-
-      // ===== GARAGE 3D SCENE =====
-      const garageScene = new THREE.Scene();
-      garageScene.background = new THREE.Color(0x08080e);
-      const garageCamera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
-      garageCamera.position.set(0, 3.0, 7.0);
-      garageCamera.lookAt(0, 0.1, 0);
-      const garageRenderer = new THREE.WebGLRenderer({ antialias: true });
-      garageRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      garageRenderer.setSize(1, 1);
-      document.getElementById("carViewport").appendChild(garageRenderer.domElement);
-      const gAmbient = new THREE.AmbientLight(0xffffff, 0.6); garageScene.add(gAmbient);
-      const gDir = new THREE.DirectionalLight(0xfff5e6, 1.0); gDir.position.set(2, 5, 3); garageScene.add(gDir);
-      const gFill = new THREE.PointLight(0x88aacc, 0.4); gFill.position.set(-2, 2, -1); garageScene.add(gFill);
-      const gSpot = new THREE.SpotLight(0xffffff, 0.8); gSpot.position.set(0, 6, 0); gSpot.angle = 0.5; gSpot.penumbra = 0.5; gSpot.distance = 15; gSpot.castShadow = true; gSpot.shadow.mapSize.set(512, 512); garageScene.add(gSpot);
-      const gSpotTarget = new THREE.Object3D(); gSpotTarget.position.set(0, 0, 0); garageScene.add(gSpotTarget); gSpot.target = gSpotTarget;
-
-      // circular platform
-      const platformMat = new THREE.MeshStandardMaterial({ color: 0x1a1a24, metalness: 0.6, roughness: 0.3 });
-      const platform = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 0.12, 32), platformMat);
-      platform.position.set(0, -0.06, 0); platform.receiveShadow = true; garageScene.add(platform);
-      const platformRing = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.03, 8, 64), new THREE.MeshBasicMaterial({ color: 0x334455 }));
-      platformRing.rotation.x = -Math.PI / 2; platformRing.position.set(0, 0.01, 0); garageScene.add(platformRing);
-
-      // garage floor
-      const floorMat = new THREE.MeshStandardMaterial({ color: 0x111118, roughness: 0.9, metalness: 0.1 });
-      const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), floorMat);
-      floor.rotation.x = -Math.PI / 2; floor.position.y = -0.12; floor.receiveShadow = true; garageScene.add(floor);
-
-      // back wall
-      const wallMat = new THREE.MeshStandardMaterial({ color: 0x0e0e16, roughness: 0.8 });
-      const backWall = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), wallMat);
-      backWall.position.set(0, 2.5, -4); garageScene.add(backWall);
-
-      // side walls
-      const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(8, 6), wallMat);
-      leftWall.position.set(-6, 2.5, 0); leftWall.rotation.y = Math.PI / 2; garageScene.add(leftWall);
-      const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(8, 6), wallMat);
-      rightWall.position.set(6, 2.5, 0); rightWall.rotation.y = -Math.PI / 2; garageScene.add(rightWall);
-
-      // wall accent lights
-      const accentMat = new THREE.MeshBasicMaterial({ color: 0x223344 });
-      const accent1 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 3, 0.05), accentMat);
-      accent1.position.set(-3, 2, -3.95); garageScene.add(accent1);
-      const accent2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 3, 0.05), accentMat);
-      accent2.position.set(3, 2, -3.95); garageScene.add(accent2);
-
-      // clone car for garage
-      const garageCar = new THREE.Group();
-      function buildGarageCar(hex) {
-        while (garageCar.children.length) garageCar.remove(garageCar.children[0]);
-        const gBodyMat = new THREE.MeshStandardMaterial({ color: hex, metalness: 0.75, roughness: 0.2 });
-        const gBody = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.28, 2.4), gBodyMat); gBody.position.y = 0.17; gBody.castShadow = true; garageCar.add(gBody);
-        const gHoodMat = new THREE.MeshStandardMaterial({ color: hex, metalness: 0.75, roughness: 0.2 });
-        const gHood = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.7), gHoodMat); gHood.position.set(0, 0.34, 0.85); garageCar.add(gHood);
-        const gCabinMat = new THREE.MeshStandardMaterial({ color: hex, metalness: 0.75, roughness: 0.2 });
-        const gCabin = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 0.95), gCabinMat); gCabin.position.set(0, 0.42, -0.15); garageCar.add(gCabin);
-        const gWindMat = new THREE.MeshStandardMaterial({ color: 0xaaddff, metalness: 0.9, roughness: 0.0, transparent: true, opacity: 0.35 });
-        const gWind = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.2, 0.04), gWindMat); gWind.position.set(0, 0.46, 0.34); gWind.rotation.x = -0.35; garageCar.add(gWind);
-        const gRearWin = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.16, 0.04), gWindMat); gRearWin.position.set(0, 0.44, -0.63); gRearWin.rotation.x = 0.3; garageCar.add(gRearWin);
-        const gBumperMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.5, roughness: 0.5 });
-        const gFB = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.1, 0.12), gBumperMat); gFB.position.set(0, 0.08, 1.24); garageCar.add(gFB);
-        const gGrille = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.02), new THREE.MeshStandardMaterial({ color: 0x0a0a0a })); gGrille.position.set(0, 0.12, 1.25); garageCar.add(gGrille);
-        const gRB = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.1, 0.12), gBumperMat); gRB.position.set(0, 0.08, -1.24); garageCar.add(gRB);
-        const gSkirtMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.3, roughness: 0.7 });
-        const gLS = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 1.8), gSkirtMat); gLS.position.set(-0.58, 0.06, 0); garageCar.add(gLS);
-        const gRS = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 1.8), gSkirtMat); gRS.position.set(0.58, 0.06, 0); garageCar.add(gRS);
-        const gArchMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9 });
-        [[-0.55,0.14,0.85],[0.55,0.14,0.85],[-0.55,0.14,-0.85],[0.55,0.14,-0.85]].forEach(([x,y,z]) => { const a = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.35), gArchMat); a.position.set(x, y, z); garageCar.add(a); });
-        garageHeadMat = new THREE.MeshStandardMaterial({ color: 0xffffee, emissive: 0xffaa44, emissiveIntensity: 0.6 });
-        const gHL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.05), garageHeadMat); gHL.position.set(-0.42, 0.22, 1.24); garageCar.add(gHL);
-        const gHR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.05), garageHeadMat); gHR.position.set(0.42, 0.22, 1.24); garageCar.add(gHR);
-        const gTailMat = new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0xff2200, emissiveIntensity: 0.4 });
-        const gTL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.04), gTailMat); gTL.position.set(-0.38, 0.22, -1.24); garageCar.add(gTL);
-        const gTR = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.04), gTailMat); gTR.position.set(0.38, 0.22, -1.24); garageCar.add(gTR);
-        const gCT = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, 0.03), gTailMat); gCT.position.set(0, 0.22, -1.24); garageCar.add(gCT);
-        const gExMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.9, roughness: 0.2 });
-        const gEL = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.1, 8), gExMat); gEL.rotation.x = Math.PI / 2; gEL.position.set(-0.22, 0.06, -1.3); garageCar.add(gEL);
-        const gER = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.1, 8), gExMat); gER.rotation.x = Math.PI / 2; gER.position.set(0.22, 0.06, -1.3); garageCar.add(gER);
-        const gSpoilerMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, metalness: 0.9, roughness: 0.15 });
-        garageSpoilerWing = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.025, 0.15), gSpoilerMat); garageSpoilerWing.position.set(0, 0.48, -1.05); garageCar.add(garageSpoilerWing);
-        garageSpoilerPoleL = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 6), gSpoilerMat); garageSpoilerPoleL.position.set(-0.28, 0.43, -1.05); garageCar.add(garageSpoilerPoleL);
-        garageSpoilerPoleR = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 6), gSpoilerMat); garageSpoilerPoleR.position.set(0.28, 0.43, -1.05); garageCar.add(garageSpoilerPoleR);
-        const gMirrorMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, metalness: 0.6, roughness: 0.3 });
-        const gML = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.08), gMirrorMat); gML.position.set(-0.62, 0.38, 0.15); garageCar.add(gML);
-        const gMR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.08), gMirrorMat); gMR.position.set(0.62, 0.38, 0.15); garageCar.add(gMR);
-        const gWheelMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.4, roughness: 0.7 });
-        const gRimMat = new THREE.MeshStandardMaterial({ color: 0x999999, metalness: 0.95, roughness: 0.05 });
-        const gWheelGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.16, 16);
-        const gRimGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.17, 8);
-        [[-0.58,0.1,0.85],[0.58,0.1,0.85],[-0.58,0.1,-0.85],[0.58,0.1,-0.85]].forEach(([x,y,z]) => {
-          const w = new THREE.Mesh(gWheelGeo, gWheelMat); w.rotation.z = Math.PI / 2; w.position.set(x, y, z); garageCar.add(w);
-          const r = new THREE.Mesh(gRimGeo, gRimMat); r.rotation.z = Math.PI / 2; r.position.set(x, y, z); garageCar.add(r);
-        });
-        garageCar.rotation.y = Math.PI;
-        garageCar.position.set(0, 0.05, 0);
-      }
-      garageScene.add(garageCar);
-      // store garage material references for live updates
-      let garageHeadMat = null, garageSpoilerWing = null, garageSpoilerPoleL = null, garageSpoilerPoleR = null;
-
-      function getSelectedCarColor() {
-        if (hasCustomColor && selectedColorIndex === -2) return parseInt(customColor.replace("#",""), 16);
-        if (hasRandomColor && selectedColorIndex === -1) return playerColorHex[Math.floor(Math.random() * playerColorHex.length)];
-        return playerColorHex[selectedColorIndex] || playerColorHex[0];
-      }
-      buildGarageCar(getSelectedCarColor());
-
-      // garage drag rotation
-      let garageDragging = false, garagePrevX = 0, garageAutoRotate = true;
-      const carVP = document.getElementById("carViewport");
-      carVP.addEventListener("pointerdown", (e) => { garageDragging = true; garageAutoRotate = false; garagePrevX = e.clientX; e.preventDefault(); });
-      window.addEventListener("pointermove", (e) => { if (!garageDragging) return; const dx = e.clientX - garagePrevX; garageCar.rotation.y += dx * 0.01; garagePrevX = e.clientX; });
-      window.addEventListener("pointerup", () => { if (garageDragging) { garageDragging = false; setTimeout(() => { garageAutoRotate = true; }, 2000); } });
-
-      let garageRunning = false;
-      function garageAnimate() {
-        if (!garageRunning) return;
-        requestAnimationFrame(garageAnimate);
-        if (garageAutoRotate) garageCar.rotation.y += 0.004;
-        garageRenderer.render(garageScene, garageCamera);
-      }
-      function startGarage() {
-        garageRunning = true;
-        const vp = document.getElementById("carViewport");
-        garageRenderer.setSize(vp.clientWidth, vp.clientHeight);
-        garageCamera.aspect = vp.clientWidth / vp.clientHeight;
-        garageCamera.updateProjectionMatrix();
-        // apply graphics to garage
-        if (graphicsQuality === "low") { garageRenderer.setPixelRatio(1); }
-        else if (graphicsQuality === "medium") { garageRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); }
-        else { garageRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); }
-        garageAnimate();
-      }
-      function stopGarage() { garageRunning = false; }
-
-      // ===== SHOP LOGIC =====
-      function renderShopColors() {
-        const container = document.getElementById("shopColors");
-        container.innerHTML = "";
-        for (let i = 0; i < playerColorHex.length; i++) {
-          const div = document.createElement("div");
-          div.className = "shop-color-item" + (selectedColorIndex === i ? " selected" : "") + (!unlockedColors.includes(i) ? " locked" : "");
-          div.style.background = "#" + playerColorHex[i].toString(16).padStart(6, "0");
-          if (!unlockedColors.includes(i)) {
-            const lock = document.createElement("div");
-            lock.className = "lock-icon";
-            lock.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#ffdd77" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> ' + COLOR_PRICES[i];
-            div.appendChild(lock);
-          }
-          if (selectedColorIndex === i) {
-            const check = document.createElement("div");
-            check.className = "check-icon";
-            check.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>';
-            div.appendChild(check);
-          }
-          div.addEventListener("click", () => handleColorTap(i));
-          container.appendChild(div);
-        }
-      }
-      function handleColorTap(idx) {
-        if (unlockedColors.includes(idx)) {
-          sfxClick();
-          selectedColorIndex = idx;
-          localStorage.setItem("selectedColorIndex", selectedColorIndex);
-          buildGarageCar(playerColorHex[idx]);
-        } else {
-          if (coins >= COLOR_PRICES[idx]) {
-            sfxUnlock();
-            coins -= COLOR_PRICES[idx];
-            localStorage.setItem("coins", coins);
-            document.getElementById("coinsDisplay").textContent = coins;
-            unlockedColors.push(idx);
-            localStorage.setItem("unlockedColors", JSON.stringify(unlockedColors));
-            selectedColorIndex = idx;
-            localStorage.setItem("selectedColorIndex", selectedColorIndex);
-            buildGarageCar(playerColorHex[idx]);
-          }
-        }
-        renderShopColors();
-      }
-
-      // random & custom color buttons
-      const randomColorBtn = document.getElementById("randomColorBtn");
-      const customColorBtn = document.getElementById("customColorBtn");
-      const customColorPicker = document.getElementById("customColorPicker");
-      function updateSpecialButtons() {
-        const diceSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M3 3l7 7M3 10l7-7M14 3l7 7M14 10l7-7M3 17l7-7M3 14l7 7M14 17l7-7M14 14l7 7"/></svg>';
-        const paletteSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>';
-        randomColorBtn.className = "shop-special-btn" + (selectedColorIndex === -1 ? " active" : "") + (!hasRandomColor ? " locked" : "");
-        randomColorBtn.innerHTML = hasRandomColor ? (selectedColorIndex === -1 ? diceSvg + " فعال" : diceSvg + " رنگ تصادفی") : diceSvg + " رنگ تصادفی — 500";
-        customColorBtn.className = "shop-special-btn" + (selectedColorIndex === -2 ? " active" : "") + (!hasCustomColor ? " locked" : "");
-        customColorBtn.innerHTML = hasCustomColor ? (selectedColorIndex === -2 ? paletteSvg + " فعال" : paletteSvg + " رنگ دلخواه") : paletteSvg + " رنگ دلخواه — 300";
-        customColorPicker.style.display = (hasCustomColor && selectedColorIndex === -2) ? "block" : "none";
-      }
-      randomColorBtn.addEventListener("click", () => {
-        if (!hasRandomColor) {
-          if (coins >= 400) { coins -= 400; localStorage.setItem("coins", coins); document.getElementById("coinsDisplay").textContent = coins; hasRandomColor = true; localStorage.setItem("hasRandomColor", "true"); }
-        } else {
-          selectedColorIndex = -1; localStorage.setItem("selectedColorIndex", -1);
-          buildGarageCar(playerColorHex[Math.floor(Math.random() * playerColorHex.length)]);
-        }
-        updateSpecialButtons(); renderShopColors();
-      });
-      customColorBtn.addEventListener("click", () => {
-        if (!hasCustomColor) {
-          if (coins >= 300) { coins -= 300; localStorage.setItem("coins", coins); document.getElementById("coinsDisplay").textContent = coins; hasCustomColor = true; localStorage.setItem("hasCustomColor", "true"); }
-        } else {
-          selectedColorIndex = -2; localStorage.setItem("selectedColorIndex", -2);
-          buildGarageCar(parseInt(customColor.replace("#",""), 16));
-        }
-        updateSpecialButtons(); renderShopColors();
-      });
-      customColorPicker.addEventListener("input", (e) => {
-        customColor = e.target.value; localStorage.setItem("customColor", customColor);
-        if (selectedColorIndex === -2) buildGarageCar(parseInt(customColor.replace("#",""), 16));
-      });
-
-      // ===== SETTINGS LOGIC =====
-      const graphicsSlider = document.getElementById("graphicsSlider");
-      const graphicsLabel = document.getElementById("graphicsLabel");
-      const gLabels = ["کم", "متوسط", "زیاد"];
-      graphicsSlider.value = ["low","medium","high"].indexOf(graphicsQuality);
-      graphicsLabel.textContent = gLabels[graphicsSlider.value];
-
-      function applyGraphicsQuality(q) {
-        if (typeof renderer === 'undefined' || typeof bodyMatP === 'undefined') return;
-        try {
-          if (mainLight.shadow.map) { mainLight.shadow.map.dispose(); mainLight.shadow.map = null; }
-          const cl = { low: { m: 0.5, r: 0.4, e: 0.3 }, medium: { m: 0.75, r: 0.2, e: 0.8 }, high: { m: 0.9, r: 0.1, e: 1.5 } }[q] || { m: 0.75, r: 0.2, e: 0.8 };
-
-          if (q === "low") {
-            renderer.shadowMap.enabled = false; mainLight.castShadow = false; road.receiveShadow = false;
-            renderer.setPixelRatio(1);
-            if (scene.fog) scene.fog.density = 0.001;
-            trees.forEach((t) => { t.visible = true; });
-            clouds.forEach((c) => { c.group.visible = showClouds; });
-            starsMaterial.size = 0.1;
-          } else if (q === "medium") {
-            renderer.shadowMap.enabled = showShadows; renderer.shadowMap.type = THREE.PCFShadowMap;
-            mainLight.castShadow = showShadows;
-            mainLight.shadow.mapSize.width = 256; mainLight.shadow.mapSize.height = 256;
-            mainLight.shadow.camera.near = 0.5; mainLight.shadow.camera.far = 30;
-            mainLight.shadow.camera.left = -8; mainLight.shadow.camera.right = 8;
-            mainLight.shadow.camera.top = 8; mainLight.shadow.camera.bottom = -8;
-            mainLight.shadow.bias = 0; mainLight.shadow.normalBias = 0;
-            road.receiveShadow = showShadows;
-            renderer.setPixelRatio(1);
-            if (!scene.fog) scene.fog = new THREE.FogExp2(0x87ceeb, 0.0002); else scene.fog.density = 0.0002;
-            trees.forEach((t) => { t.visible = true; });
-            clouds.forEach((c) => { c.group.visible = showClouds; });
-            starsMaterial.size = 0.13;
-          } else {
-            renderer.shadowMap.enabled = showShadows; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-            mainLight.castShadow = showShadows;
-            mainLight.shadow.mapSize.width = 1024; mainLight.shadow.mapSize.height = 1024;
-            mainLight.shadow.camera.near = 0.5; mainLight.shadow.camera.far = 40;
-            mainLight.shadow.camera.left = -10; mainLight.shadow.camera.right = 10;
-            mainLight.shadow.camera.top = 10; mainLight.shadow.camera.bottom = -10;
-            mainLight.shadow.bias = -0.0005; mainLight.shadow.normalBias = 0.02;
-            road.receiveShadow = showShadows;
-            renderer.setPixelRatio(1);
-            if (!scene.fog) scene.fog = new THREE.FogExp2(0x87ceeb, 0.00015); else scene.fog.density = 0.00015;
-            trees.forEach((t) => { t.visible = true; });
-            clouds.forEach((c) => { c.group.visible = showClouds; });
-            starsMaterial.size = 0.15;
-          }
-          [bodyMatP, hoodMat, cabinMat].forEach(mat => {
-            if (mat) { mat.metalness = cl.m; mat.roughness = cl.r; mat.envMapIntensity = cl.e; mat.needsUpdate = true; }
-          });
-          mainLight.shadow.camera.updateProjectionMatrix();
-        } catch(e) {}
-      }
-
-      graphicsSlider.addEventListener("input", () => {
-        graphicsQuality = ["low","medium","high"][graphicsSlider.value];
-        graphicsLabel.textContent = gLabels[graphicsSlider.value];
-        localStorage.setItem("graphicsQuality", graphicsQuality);
-        applyGraphicsQuality(graphicsQuality);
-      });
-
-      // headlight & spoiler colors
-      const headlightOptions = [
-        { id: "warm", color: 0xffaa44, price: 0 },
-        { id: "cool", color: 0xaaddff, price: 30 },
-        { id: "white", color: 0xffffff, price: 40 },
-        { id: "blue", color: 0x4488ff, price: 50 },
-        { id: "green", color: 0x44ff88, price: 50 },
-        { id: "purple", color: 0xaa66ff, price: 60 },
-        { id: "red", color: 0xff4444, price: 40 },
-        { id: "amber", color: 0xff8800, price: 30 },
-      ];
-      const spoilerOptions = [
-        { id: "dark", color: 0x0a0a0a, price: 0 },
-        { id: "body", color: -1, price: 30 },
-        { id: "chrome", color: 0xcccccc, price: 50 },
-        { id: "red", color: 0xff2222, price: 40 },
-        { id: "blue", color: 0x2266ff, price: 40 },
-        { id: "carbon", color: 0x333333, price: 35 },
-        { id: "gold", color: 0xddaa44, price: 60 },
-        { id: "green", color: 0x22cc66, price: 40 },
-      ];
-
-      function renderHeadlightColors() {
-        const c = document.getElementById("headlightColors");
-        if (!c) return; c.innerHTML = "";
-        headlightOptions.forEach(opt => {
-          const unlocked = unlockedHeadlights.includes(opt.id);
-          const d = document.createElement("div");
-          d.className = "shop-color-item" + (headlightColor === opt.id ? " selected" : "") + (!unlocked ? " locked" : "");
-          d.style.background = "#" + opt.color.toString(16).padStart(6, "0");
-          if (!unlocked && opt.price > 0) {
-            const lock = document.createElement("div");
-            lock.className = "lock-icon";
-            lock.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#ffdd77" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> ' + opt.price;
-            d.appendChild(lock);
-          }
-          if (headlightColor === opt.id) {
-            const ch = document.createElement("div"); ch.className = "check-icon";
-            ch.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>';
-            d.appendChild(ch);
-          }
-          d.addEventListener("click", () => {
-            if (unlocked) {
-              sfxClick(); headlightColor = opt.id; localStorage.setItem("headlightColor", headlightColor);
-            } else if (coins >= opt.price) {
-              sfxUnlock(); coins -= opt.price; localStorage.setItem("coins", coins);
-              document.getElementById("coinsDisplay").textContent = coins;
-              unlockedHeadlights.push(opt.id); localStorage.setItem("unlockedHeadlights", JSON.stringify(unlockedHeadlights));
-              headlightColor = opt.id; localStorage.setItem("headlightColor", headlightColor);
-            }
-            renderHeadlightColors(); applyHeadlightColor();
-          });
-          c.appendChild(d);
-        });
-      }
-
-      function renderSpoilerColors() {
-        const c = document.getElementById("spoilerColors");
-        if (!c) return; c.innerHTML = "";
-        spoilerOptions.forEach(opt => {
-          const unlocked = unlockedSpoilers.includes(opt.id);
-          const d = document.createElement("div");
-          d.className = "shop-color-item" + (spoilerColor === opt.id ? " selected" : "") + (!unlocked ? " locked" : "");
-          d.style.background = opt.color === -1 ? "linear-gradient(135deg,#444 50%,#888 50%)" : "#" + opt.color.toString(16).padStart(6, "0");
-          if (!unlocked && opt.price > 0) {
-            const lock = document.createElement("div");
-            lock.className = "lock-icon";
-            lock.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#ffdd77" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> ' + opt.price;
-            d.appendChild(lock);
-          }
-          if (spoilerColor === opt.id) {
-            const ch = document.createElement("div"); ch.className = "check-icon";
-            ch.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>';
-            d.appendChild(ch);
-          }
-          d.addEventListener("click", () => {
-            if (unlocked) {
-              sfxClick(); spoilerColor = opt.id; localStorage.setItem("spoilerColor", spoilerColor);
-            } else if (coins >= opt.price) {
-              sfxUnlock(); coins -= opt.price; localStorage.setItem("coins", coins);
-              document.getElementById("coinsDisplay").textContent = coins;
-              unlockedSpoilers.push(opt.id); localStorage.setItem("unlockedSpoilers", JSON.stringify(unlockedSpoilers));
-              spoilerColor = opt.id; localStorage.setItem("spoilerColor", spoilerColor);
-            }
-            renderSpoilerColors(); applySpoilerColor();
-          });
-          c.appendChild(d);
-        });
-      }
-
-      function applyHeadlightColor() {
-        const opt = headlightOptions.find(o => o.id === headlightColor);
-        if (!opt) return;
-        // game car
-        if (typeof headMat !== 'undefined') { headMat.color.setHex(opt.color); headMat.emissive.setHex(opt.color); }
-        if (typeof leftHeadLight !== 'undefined') leftHeadLight.color.setHex(opt.color);
-        if (typeof rightHeadLight !== 'undefined') rightHeadLight.color.setHex(opt.color);
-        // garage car
-        if (garageHeadMat) { garageHeadMat.color.setHex(opt.color); garageHeadMat.emissive.setHex(opt.color); }
-      }
-
-      function applySpoilerColor() {
-        const opt = spoilerOptions.find(o => o.id === spoilerColor);
-        if (!opt) return;
-        const hex = opt.color === -1 ? bodyMatP.color.getHex() : opt.color;
-        // game car
-        if (typeof spoilerWing !== 'undefined') spoilerWing.material.color.setHex(hex);
-        if (typeof spoilerPoleL !== 'undefined') spoilerPoleL.material.color.setHex(hex);
-        if (typeof spoilerPoleR !== 'undefined') spoilerPoleR.material.color.setHex(hex);
-        // garage car
-        if (garageSpoilerWing) garageSpoilerWing.material.color.setHex(hex);
-        if (garageSpoilerPoleL) garageSpoilerPoleL.material.color.setHex(hex);
-        if (garageSpoilerPoleR) garageSpoilerPoleR.material.color.setHex(hex);
-      }
-
-      // toggle switches
-      function setupToggle(id, getter, setter) {
-        const el = document.getElementById(id);
-        el.dataset.on = getter();
-        el.addEventListener("click", () => {
-          const newVal = el.dataset.on !== "true";
-          el.dataset.on = newVal;
-          setter(newVal);
-        });
-      }
-      setupToggle("toggleSoundScore", () => soundScore, (v) => { soundScore = v; localStorage.setItem("soundScore", v); });
-      setupToggle("toggleSoundCrash", () => soundCrash, (v) => { soundCrash = v; localStorage.setItem("soundCrash", v); });
-      setupToggle("toggleClouds", () => showClouds, (v) => { showClouds = v; localStorage.setItem("showClouds", v); if (!v) { for (const c of clouds) c.group.visible = false; } else { for (const c of clouds) c.group.visible = true; } });
-      setupToggle("toggleShadows", () => showShadows, (v) => { showShadows = v; localStorage.setItem("showShadows", v); renderer.shadowMap.enabled = v; mainLight.castShadow = v; road.receiveShadow = v; });
-
-      // ===== GARAGE UI EVENTS =====
-      document.getElementById("upgradeBtn").addEventListener("click", () => {
-        sfxClick();
-        document.getElementById("upgradePanel").classList.toggle("show");
-        document.getElementById("settingsPanel").classList.remove("show");
-        renderShopColors(); updateSpecialButtons(); renderHeadlightColors(); renderSpoilerColors();
-      });
-      document.getElementById("settingsBtn").addEventListener("click", () => {
-        sfxClick();
-        document.getElementById("settingsPanel").classList.toggle("show");
-        document.getElementById("upgradePanel").classList.remove("show");
-      });
-
-      document.getElementById("channelBtn").addEventListener("click", () => {
-        sfxClick();
-        try {
-          if (window.Eitaa && window.Eitaa.WebApp && window.Eitaa.WebApp.openEitaaLink) {
-            window.Eitaa.WebApp.openEitaaLink("https://eitaa.com/NiZAC_WorkSpace");
-          } else {
-            window.open("https://eitaa.com/NiZAC_WorkSpace", "_blank");
-          }
-        } catch(e) { window.open("https://eitaa.com/NiZAC_WorkSpace", "_blank"); }
-      });
-
-      const channelBtn2 = document.getElementById("channelBtn2");
-      if (channelBtn2) {
-        channelBtn2.addEventListener("click", () => {
-          sfxClick();
-          try {
-            if (window.Eitaa && window.Eitaa.WebApp && window.Eitaa.WebApp.openEitaaLink) {
-              window.Eitaa.WebApp.openEitaaLink("https://eitaa.com/NiZAC_WorkSpace");
-            } else {
-              window.open("https://eitaa.com/NiZAC_WorkSpace", "_blank");
-            }
-          } catch(e) { window.open("https://eitaa.com/NiZAC_WorkSpace", "_blank"); }
-        });
-      }
-
-      const lanes = [-3.2, -1.1, 1.1, 3.2];
-      const enemyColors = [0xdd3333, 0x33cc99, 0xaa44dd, 0xdd8822, 0x3399ff, 0xff5555, 0x55ff55, 0xffaa44, 0xaa66ff, 0x66ccff];
-      const enemies = [];
-      const enemyPool = []; // object pool for recycling
-      const enemyGeo = new THREE.BoxGeometry(1.15, 0.28, 2.4);
-      const enemyCabinGeo = new THREE.BoxGeometry(0.82, 0.22, 0.95);
-      const enemyBumperGeo = new THREE.BoxGeometry(1.08, 0.1, 0.12);
-      const enemyHeadlightGeo = new THREE.BoxGeometry(0.18, 0.08, 0.05);
-      const enemyTaillightGeo = new THREE.BoxGeometry(0.25, 0.04, 0.04);
-      const enemyTireGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.16, 12);
-      const enemyRimGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.17, 6);
-      const enemySharedMats = {
-        bumper: new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.5, roughness: 0.5, transparent: true }),
-        headlight: new THREE.MeshStandardMaterial({ color: 0xffaa77, emissive: 0xff4411, emissiveIntensity: 0.4, transparent: true }),
-        taillight: new THREE.MeshStandardMaterial({ color: 0xff3300, emissive: 0xcc2200, emissiveIntensity: 0.3, transparent: true }),
-        tire: new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9, metalness: 0.1, transparent: true }),
-        rim: new THREE.MeshStandardMaterial({ color: 0x666666, metalness: 0.9, roughness: 0.1, transparent: true }),
-      };
-      function buildEnemyGroup() {
-        const g = new THREE.Group();
-        const bodyMat = new THREE.MeshStandardMaterial({ color: 0xdd3333, metalness: 0.75, roughness: 0.2, transparent: true });
-        const body = new THREE.Mesh(enemyGeo, bodyMat); body.position.y = 0.17; g.add(body);
-        const cabinMat = new THREE.MeshStandardMaterial({ color: 0xdd3333, metalness: 0.75, roughness: 0.2, transparent: true });
-        const cabin = new THREE.Mesh(enemyCabinGeo, cabinMat); cabin.position.set(0, 0.42, -0.15); g.add(cabin);
-        const fB = new THREE.Mesh(enemyBumperGeo, enemySharedMats.bumper); fB.position.set(0, 0.08, 1.24); g.add(fB);
-        const rB = new THREE.Mesh(enemyBumperGeo, enemySharedMats.bumper); rB.position.set(0, 0.08, -1.24); g.add(rB);
-        const lH = new THREE.Mesh(enemyHeadlightGeo, enemySharedMats.headlight); lH.position.set(-0.42, 0.22, 1.24); g.add(lH);
-        const rH = new THREE.Mesh(enemyHeadlightGeo, enemySharedMats.headlight); rH.position.set(0.42, 0.22, 1.24); g.add(rH);
-        const lT = new THREE.Mesh(enemyTaillightGeo, enemySharedMats.taillight); lT.position.set(-0.38, 0.22, -1.24); g.add(lT);
-        const rT = new THREE.Mesh(enemyTaillightGeo, enemySharedMats.taillight); rT.position.set(0.38, 0.22, -1.24); g.add(rT);
-        [[-0.58,0.1,0.85],[0.58,0.1,0.85],[-0.58,0.1,-0.85],[0.58,0.1,-0.85]].forEach(([x,y,z]) => {
-          const t = new THREE.Mesh(enemyTireGeo, enemySharedMats.tire); t.rotation.z = Math.PI / 2; t.position.set(x, y, z); g.add(t);
-          const r = new THREE.Mesh(enemyRimGeo, enemySharedMats.rim); r.rotation.z = Math.PI / 2; r.position.set(x, y, z); g.add(r);
-        });
-        g.traverse((child) => { if (child.isMesh) { child.material = child.material.clone(); child.material.transparent = true; } });
-        g.visible = false;
-        scene.add(g);
-        return g;
-      }
-      // pre-create pool of 8 enemy groups
-      for (let i = 0; i < 8; i++) enemyPool.push(buildEnemyGroup());
-
-      class EnemyCar {
-        constructor(laneIdx, zPos = -35 - Math.random() * 40, reverse = false) {
-          this.laneX = lanes[laneIdx]; this.z = zPos; this.reverse = reverse;
-          this.alpha = 0; this.isFadingIn = true;
-          // get group from pool or create new
-          this.group = enemyPool.length > 0 ? enemyPool.pop() : buildEnemyGroup();
-          this.group.visible = true;
-          const carColor = enemyColors[Math.floor(Math.random() * enemyColors.length)];
-          const metalness = 0.6 + Math.random() * 0.3;
-          // update body/cabin colors and material properties
-          const bodyMat = this.group.children[0].material;
-          bodyMat.color.setHex(carColor);
-          bodyMat.metalness = metalness;
-          bodyMat.roughness = 0.2;
-          bodyMat.needsUpdate = true;
-          const cabinMat = this.group.children[1].material;
-          cabinMat.color.setHex(carColor);
-          cabinMat.metalness = metalness;
-          cabinMat.roughness = 0.2;
-          cabinMat.needsUpdate = true;
-          this.group.position.set(this.laneX, 0.05, this.z);
-          this.group.rotation.y = reverse ? 0 : Math.PI;
-          this.group.traverse((child) => { if (child.isMesh && child.material) { child.material.opacity = 0; } });
-          scene.add(this.group);
-        }
-        update(speed) {
-          this.z += speed; this.group.position.z = this.z;
-          if (this.isFadingIn) { this.alpha = Math.min(1, this.alpha + 0.035); if (this.alpha >= 1) this.isFadingIn = false; this.group.traverse((child) => { if (child.isMesh && child.material) child.material.opacity = this.alpha; }); }
-          if (this.z > 8 && this.z < 12) { const fade = Math.max(0, 1 - (this.z - 8) / 4); this.group.traverse((child) => { if (child.isMesh && child.material) child.material.opacity = fade; }); }
-        }
-        isOffScreen() { return this.z > 12; }
-        remove() { this.group.visible = false; enemyPool.push(this.group); }
-      }
-
-      function updateDayNightCycle() {
-        const now = performance.now(); const elapsed = now - lastCycleChange;
-        if (elapsed > CYCLE_DURATION) { isDay = !isDay; lastCycleChange = now; }
-        let targetAmbient, targetMain, targetFill, targetStarOpacity, targetTailIntensity;
-        if (isDay) { targetAmbient = 0.75; targetMain = 0.5; targetFill = 0.7; targetStarOpacity = 0.1; targetTailIntensity = 0.1; leftHeadLight.intensity = 0.3; rightHeadLight.intensity = 0.3; leftTailLight.intensity = 0.2; rightTailLight.intensity = 0.2; }
-        else { targetAmbient = 0.28; targetMain = 0.4; targetFill = 1; targetStarOpacity = 0.85; targetTailIntensity = 0.8; leftHeadLight.intensity = 0.7; rightHeadLight.intensity = 0.7; leftTailLight.intensity = 0.5; rightTailLight.intensity = 0.5; }
-        const smooth = 0.005;
-        ambientLight.intensity += (targetAmbient - ambientLight.intensity) * smooth;
-        mainLight.intensity += (targetMain - mainLight.intensity) * smooth;
-        fillLight.intensity += (targetFill - fillLight.intensity) * smooth;
-        starsMaterial.opacity += (targetStarOpacity - starsMaterial.opacity) * smooth;
-        const newTailIntensity = leftTaillight.material.emissiveIntensity + (targetTailIntensity - leftTaillight.material.emissiveIntensity) * smooth;
-        leftTaillight.material.emissiveIntensity = newTailIntensity;
-        rightTaillight.material.emissiveIntensity = newTailIntensity;
-        const daySky = new THREE.Color(0x7ec8ff); const nightSky = new THREE.Color(0x0a1a3a);
-        const mix = (ambientLight.intensity - 0.28) / 0.6;
-        const sky = daySky.clone().lerp(nightSky, 1 - Math.min(1, Math.max(0, mix)));
-        scene.background = sky; scene.fog.color = sky;
-        carLight.color.setHex(!isDay && ambientLight.intensity < 0.4 ? 0xff8844 : 0xffaa77);
-      }
-
-      const keys = { left: false, right: false };
-      function updatePlayerLane() {
-        if (gamePaused) return;
-        if (keys.left && currentLane > 0) { currentLane--; keys.left = false; }
-        if (keys.right && currentLane < lanes.length - 1) { currentLane++; keys.right = false; }
-        playerCar.position.x += (lanes[currentLane] - playerCar.position.x) * 0.28;
-        carLight.position.x = playerCar.position.x; carLightTarget.position.x = playerCar.position.x;
-      }
-      function spawnEnemy() {
-        if (!gameRunning || gamePaused) return;
-        if (spawnTimer <= 0) {
-          const isReversed = currentLoc.id === "highway_rev";
-          const laneChoice = Math.floor(Math.random() * 4);
-          const zPos = -200;
-          const tooClose = enemies.some((e) => Math.abs(e.laneX - lanes[laneChoice]) < 0 && Math.abs(e.z) < 5);
-          if (!tooClose) { enemies.push(new EnemyCar(laneChoice, zPos, isReversed)); spawnTimer = isReversed ? 30 + Math.floor(Math.random() * 30) - gameSpeed * 15 : 40 + Math.floor(Math.random() * 40) - gameSpeed * 35; } else { spawnTimer = 0.02; }
-        } else { spawnTimer--; }
-      }
-      function updateEnemies() {
-        for (let i = 0; i < enemies.length; i++) {
-          enemies[i].update(enemies[i].reverse ? gameSpeed * 1.8 : gameSpeed);
-          if (enemies[i].isOffScreen()) { enemies[i].remove(); enemies.splice(i, 1); i--;
-            if (gameRunning && !gamePaused) { score += 3; scoreEl.style.animation = "none"; scoreEl.offsetHeight; scoreEl.style.animation = "countPop 0.15s ease-out"; scoreEl.innerText = score; const speedInc = currentLoc.id === "highway_rev" ? 0.02 : 0.012; gameSpeed = Math.min(currentLoc.id === "highway_rev" ? 2.2 : 1.8, 0.25 + Math.floor(score / 24) * speedInc); if (gameSpeed > lastGameSpeed) { sfxScore(); } lastGameSpeed = gameSpeed; const displaySpeed = Math.floor(gameSpeed * 500 - 35); speedEl.style.animation = "none"; speedEl.offsetHeight; speedEl.style.animation = "countPop 0.15s ease-out"; speedEl.innerText = displaySpeed; }
-          }
-          if (score > bestScore) { bestScore = score; localStorage.setItem("bestScore", bestScore); document.getElementById("bestScoreValue").innerText = bestScore; }
-        }
-      }
-      function checkCollision() {
-        const carLeft = playerCar.position.x - 0.78; const carRight = playerCar.position.x + 0.78;
-        for (const enemy of enemies) { if (Math.abs(enemy.z) < 2.1) { const eLeft = enemy.laneX - 0.72; const eRight = enemy.laneX + 0.72;             if (carRight > eLeft && carLeft < eRight) {
-              if (isGhost) return false;
-              lives--;
-              updateLivesDisplay();
-              sfxCrash();
-              if (lives <= 0) {
-                gameRunning = false; gamePaused = false;
-                pauseOverlay.style.display = "none";
-                finalScoreEl.innerText = score; finalBestScoreEl.innerText = bestScore; finalPlayCountEl.innerText = playCount;
-                gameoverScreen.style.display = "block";
-                scoreCard.classList.remove("paused-card"); speedCard.classList.remove("paused-card");
-              } else {
-                activateGhost();
-              }
-              return lives <= 0;
-            } } }
-        return false;
-      }
-      function animateRoad() {
-        laneLines.forEach((line) => { line.position.z += gameSpeed * 1.5; if (line.position.z > 60) line.position.z = -55; });
-        trees.forEach((tree) => { tree.position.z += gameSpeed * 0.95; if (tree.position.z > 80) tree.position.z -= 400; });
-        mapObjects.forEach((obj) => {
-          obj.position.z += gameSpeed * 0.95;
-          if (obj.position.z > 80) obj.position.z -= 400;
-          if (obj.userData && obj.userData.speed) {
-            obj.position.x += obj.userData.speed;
-            obj.position.y = obj.userData.baseY + Math.sin(time * 2 + obj.position.x * 0.5) * 0.3;
-            if (obj.position.x > 20) obj.position.x = -20;
-          }
-        });
-        stars.position.z += gameSpeed * 0.06; stars.position.x += -0.01;
-        if (stars.position.z > 60) stars.position.z = -200;
-      }
-      function updateCamera() {
-        let targetFOV = 85 * (gameSpeed / 0.3); targetFOV = Math.min(130, Math.max(85, targetFOV));
-        currentFOV += (targetFOV - currentFOV) * 0.008; camera.fov = currentFOV; camera.updateProjectionMatrix();
-        camera.position.x += (playerCar.position.x * 0.35 - camera.position.x) * 0.045;
-        const heightBoost = Math.max(0, (gameSpeed - 0.3) * 1.2);
-        camera.position.y = 2.45 + Math.sin(time * 1.2) * 0.01 + heightBoost;
-        const lookDist = 7 + (gameSpeed - 0.25) * 4;
-        camera.lookAt(playerCar.position.x * 0.2, 1.0 + heightBoost * 0.3, playerCar.position.z - lookDist);
-      }
-      function updateLivesDisplay() {
-        const container = document.getElementById("livesDisplay");
-        if (!container) return;
-        container.innerHTML = "";
-        const heartSvg = '<svg viewBox="0 0 24 24" fill="#ff4444" stroke="#cc2222" stroke-width="1"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
-        const heartLostSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
-        for (let i = 0; i < maxLives; i++) {
-          const icon = document.createElement("span");
-          icon.className = "life-icon " + (i < lives ? "active" : "lost");
-          icon.innerHTML = i < lives ? heartSvg : heartLostSvg;
-          container.appendChild(icon);
-        }
-      }
-
-      function activateGhost() {
-        isGhost = true;
-        const GHOST_DURATION = 4000;
-        const GHOST_HALF = GHOST_DURATION / 2;
-        // make car transparent
-        playerCar.traverse((child) => {
-          if (child.isMesh && child.material) { child.material.transparent = true; }
-        });
-        // overlay
-        let overlay = document.getElementById("ghostOverlay");
-        if (!overlay) { overlay = document.createElement("div"); overlay.id = "ghostOverlay"; overlay.className = "ghost-overlay"; document.body.appendChild(overlay); }
-        overlay.style.display = "block";
-        // countdown
-        let countdown = document.getElementById("ghostCountdown");
-        if (!countdown) { countdown = document.createElement("div"); countdown.id = "ghostCountdown"; document.body.appendChild(countdown); }
-        countdown.style.display = "block";
-
-        clearTimeout(ghostTimer);
-        let elapsed = 0;
-        const ghostInterval = setInterval(() => {
-          elapsed += 33;
-          const sec = Math.max(0, Math.ceil((GHOST_DURATION - elapsed) / 1000));
-          countdown.textContent = sec;
-          // pulse: faster sine wave, subtler
-          const pulse = Math.sin(elapsed * 0.012) * 0.5 + 0.5;
-          // opacity: gentle flicker 0.2 to 0.55
-          const op = 0.2 + pulse * 0.35;
-          // emissive: soft white glow
-          const em = pulse * 0.6;
-          playerCar.traverse((child) => {
-            if (child.isMesh && child.material) {
-              child.material.opacity = op;
-              if (child.material.emissive) { child.material.emissive.setHex(0xccddff); child.material.emissiveIntensity = em; }
-            }
-          });
-          overlay.style.background = 'rgba(180,200,255,' + (0.02 + pulse * 0.03) + ')';
-          // fade out at end
-          if (elapsed >= GHOST_HALF) {
-            const fade = (elapsed - GHOST_HALF) / GHOST_HALF;
-            playerCar.traverse((child) => {
-              if (child.isMesh && child.material) {
-                child.material.opacity = op + (1 - op) * fade;
-                if (child.material.emissive) child.material.emissiveIntensity = em * (1 - fade);
-              }
-            });
-          }
-          if (elapsed >= GHOST_DURATION) {
-            clearInterval(ghostInterval);
-            isGhost = false;
-            overlay.style.display = "none";
-            countdown.style.display = "none";
-            playerCar.traverse((child) => {
-              if (child.isMesh && child.material) {
-                child.material.opacity = 1; child.material.transparent = false;
-                if (child.material.emissive) child.material.emissiveIntensity = 0;
-              }
-            });
-          }
-        }, 33);
-        ghostTimer = ghostInterval;
-      }
-
-      function togglePause() {
-        if (!gameRunning || gameoverScreen.style.display === "block") return;
-        gamePaused = !gamePaused; pauseOverlay.style.display = gamePaused ? "flex" : "none";
-        if (gamePaused) { scoreCard.classList.add("paused-card"); speedCard.classList.add("paused-card"); keys.left = false; keys.right = false; }
-        else { scoreCard.classList.remove("paused-card"); speedCard.classList.remove("paused-card"); }
-      }
-      function startNewGame() { playCount++; localStorage.setItem("playCount", playCount); restartGame(); }
-      function restartGame() {
-        enemies.forEach((e) => e.remove()); enemies.length = 0; score = 0; gameRunning = true; gamePaused = false;
-        isGhost = false; clearTimeout(ghostTimer);
-        const overlay = document.getElementById("ghostOverlay"); if (overlay) overlay.style.display = "none";
-        playerCar.traverse((child) => { if (child.isMesh && child.material) { child.material.opacity = 1; child.material.transparent = false; } });
-        pauseOverlay.style.display = "none"; currentLane = 1; playerCar.position.x = lanes[1]; gameSpeed = 0.3; lastGameSpeed = 0.3; spawnTimer = 15;
-        scoreEl.innerText = "0"; speedEl.innerText = "90"; gameoverScreen.style.display = "none";
-        camera.position.set(0, 2.45, 5.2); time = 0; isDay = true; lastCycleChange = performance.now();
-        keys.left = false; keys.right = false;
-        scoreCard.classList.remove("paused-card"); speedCard.classList.remove("paused-card");
-        setTimeout(() => { if (gameRunning) { new EnemyCar(0, -28); new EnemyCar(2, -34); new EnemyCar(3, -42); } }, 150);
-        lives = maxLives;
-        updateLivesDisplay();
-        showTipsForDuration(20000);
-      }
-      function goToMenu() {
-        enemies.forEach((e) => e.remove()); enemies.length = 0; gameRunning = false; gamePaused = false;
-        pauseOverlay.style.display = "none"; gameoverScreen.style.display = "none";
-        scoreCard.classList.remove("paused-card"); speedCard.classList.remove("paused-card");
-        document.getElementById("garageScreen").classList.add("show");
-        document.getElementById("garagePlayCount").textContent = playCount;
-        document.getElementById("coinsDisplay").textContent = coins;
-        buildGarageCar(getSelectedCarColor());
-        applyHeadlightColor();
-        applySpoilerColor();
-        startGarage();
-      }
-
-      const TIPS = [
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>', text: "روی کارت امتیاز یا سرعت کلیک کن تا بازی موقتاً متوقف بشه!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M5 3l14 9-14 9V3z"/></svg>', text: "هر ماشینی که رد کنی ۳ امتیاز می‌گیری!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>', text: "هر ۳۰ ثانیه روز به شب تبدیل میشه! ستاره‌ها رو ببین!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>', text: "بهترین امتیازت رو با دوستات مقایسه کن!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>', text: "در حالت روح ۴ ثانیه فرصت داری از منطقه خطر رد بشی!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>', text: "ابرهای آسمون دارن حرکت می‌کنن... یا شاید فقط چشماته!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>', text: "اقیانوس مه برای کوهستان سخت‌ترین چالشه... یا شاید نه!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>', text: "فروشگاه رو چک کن! رنگ‌های خاصی هستن که فقط با سکه باز میشن" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>', text: "هر ۱۲ امتیاز یک سکه می‌گیری! پس تلاش کن!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>', text: "گرافیک رو ببر بالا تا سایه‌ها نرم‌تر و واقعی‌تر بشن!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M3 3h18v18H3z"/></svg>', text: "توی شهر مراقب ساختمون‌ها باش... بعضیاشون از جاده فاصله ندارن!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>', text: "صداهای بازی رو فعال کن! صدای سرعت خیلی باحاله" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>', text: "تنظیمات گرافیک رو توی گاراژ هم میتونی تغییر بدی!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>', text: "رنگ چراغ و باله ماشینت رو از فروشگاه انتخاب کن!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>', text: "توی کوهستان عقاب‌ها پرواز می‌کنن... مراقب باش زیر پاشون نری!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="M2 12h20"/></svg>', text: "توی اتوبان گارد ریل هست... ولی فقط تزئینیه!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>', text: "توی جنگل گوسفند و خرس هستن... ولی خرسا کندن!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/></svg>', text: "هرچی امتیاز بیشتری بگیری سکه بیشتری می‌گیری!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>', text: "توی شهر کبوترها دارن غذا می‌خورن... حواسشون به تو نیست!" },
-        { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>', text: "فقط یه تصادف دیگه تا game over... حواست رو جمع کن!" },
-      ];
-      let currentTipIndex = 0; let tipsTimer = null; let autoSlideTimer = null; let slideCount = 0; const MAX_SLIDES = 3;
-      function showTip(index) { const tip = TIPS[index % TIPS.length]; document.getElementById("tipsText").textContent = tip.text; document.getElementById("tipsIcon").innerHTML = tip.icon; document.getElementById("tipsCounter").textContent = `${index + 1}/${TIPS.length}`; }
-      function showRandomTip() { let randomIndex; do { randomIndex = Math.floor(Math.random() * TIPS.length); } while (randomIndex === currentTipIndex && TIPS.length > 1); currentTipIndex = randomIndex; showTip(currentTipIndex); }
-      function showTipsForDuration(duration) {
-        slideCount = 0; tipsCard.classList.remove("hide"); tipsCard.classList.add("show"); showRandomTip();
-        clearTimeout(tipsTimer); clearInterval(autoSlideTimer);
-        autoSlideTimer = setInterval(() => { if (slideCount < MAX_SLIDES - 1 && tipsCard.classList.contains("show")) { showRandomTip(); slideCount++; } else { clearInterval(autoSlideTimer); } }, 2500);
-        tipsTimer = setTimeout(() => { tipsCard.classList.remove("show"); tipsCard.classList.add("hide"); clearInterval(autoSlideTimer); }, duration);
-      }
-      function resetTipsTimer() { clearTimeout(tipsTimer); clearInterval(autoSlideTimer); tipsTimer = setTimeout(() => { tipsCard.classList.remove("show"); tipsCard.classList.add("hide"); clearInterval(autoSlideTimer); }, 5000); }
-      document.getElementById("tipsCard").addEventListener("click", (e) => { if (!e.target.closest(".tips-btn")) { showRandomTip(); resetTipsTimer(); } });
-      document.getElementById("tipsNext").addEventListener("click", (e) => { e.stopPropagation(); showRandomTip(); resetTipsTimer(); });
-      document.getElementById("tipsPrev").addEventListener("click", (e) => { e.stopPropagation(); showRandomTip(); resetTipsTimer(); });
-      showTip(0);
-
-      window.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") { e.preventDefault(); if (gameRunning && gameoverScreen.style.display !== "block") togglePause(); return; }
-        if (!gameRunning || gamePaused) return;
-        if (e.key === "a" || e.key === "A" || e.key === "ArrowLeft") { keys.left = true; e.preventDefault(); }
-        if (e.key === "d" || e.key === "D" || e.key === "ArrowRight") { keys.right = true; e.preventDefault(); }
-      });
-      window.addEventListener("keyup", (e) => { if (e.key === "a" || e.key === "A" || e.key === "ArrowLeft") keys.left = false; if (e.key === "d" || e.key === "D" || e.key === "ArrowRight") keys.right = false; });
-
-      let touchStartX = 0, touchStartY = 0; let isTouchingGameArea = true; const SWIPE_THRESHOLD = 4000;
-      const uiElements = ".card, .best-card, .gameover-screen button, .start-btn, .action-icon, .pause-overlay, .gameover-screen, .tips-card";
-      document.querySelectorAll(uiElements).forEach((el) => { el.addEventListener("touchstart", (e) => { isTouchingGameArea = false; e.stopPropagation(); }); el.addEventListener("touchend", (e) => { isTouchingGameArea = true; e.stopPropagation(); }); });
-      window.addEventListener("touchstart", (e) => { const isOnUI = e.target.closest(uiElements); if (isOnUI) { isTouchingGameArea = false; return; } isTouchingGameArea = true; touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY; });
-      window.addEventListener("touchmove", (e) => {
-        if (!gameRunning || gamePaused || !isTouchingGameArea) return;
-        const diffX = e.touches[0].clientX - touchStartX; const diffY = e.touches[0].clientY - touchStartY;
-        if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > SWIPE_THRESHOLD) { e.preventDefault(); if (diffX > 0 && currentLane < lanes.length - 1) { currentLane++; touchStartX = e.touches[0].clientX; } else if (diffX < 0 && currentLane > 0) { currentLane--; touchStartX = e.touches[0].clientX; } }
-      }, { passive: false });
-      window.addEventListener("touchend", (e) => {
-        if (!gameRunning || gamePaused || !isTouchingGameArea) return;
-        const diffX = Math.abs(e.changedTouches[0].clientX - touchStartX); const diffY = Math.abs(e.changedTouches[0].clientY - touchStartY);
-        if (diffX < 10 && diffY < 10) { const half = window.innerWidth / 2; if (touchStartX < half && currentLane > 0) currentLane--; else if (touchStartX >= half && currentLane < lanes.length - 1) currentLane++; }
-      });
-
-      document.getElementById("restartButton").addEventListener("click", () => { playCount++; localStorage.setItem("playCount", playCount); restartGame(); });
-      document.getElementById("backToMenuButton").addEventListener("click", () => {
-        // earn coins on gameover before going to menu
-        const earned = Math.floor(score / 12);
-        if (earned > 0) { coins += earned; sfxCoin(); localStorage.setItem("coins", coins); }
-        goToMenu();
-      });
-      document.getElementById("bestCardTrigger").addEventListener("click", () => { if (gameRunning && gameoverScreen.style.display !== "block") togglePause(); });
-      scoreCard.addEventListener("click", () => { if (gameRunning && gameoverScreen.style.display !== "block") togglePause(); });
-      speedCard.addEventListener("click", () => { if (gameRunning && gameoverScreen.style.display !== "block") togglePause(); });
-      pauseOverlay.addEventListener("click", () => { if (gamePaused) togglePause(); });
-
-      const tutorial = document.getElementById("tutorialOverlay");
-
-      document.getElementById("garageStartBtn").addEventListener("click", () => {
-        sfxClick();
-        document.getElementById("locationScreen").classList.add("show");
-        renderLocations();
-        setTimeout(() => {
-          const cards = document.getElementById("locCarousel");
-          if (cards) {
-            const idx = locations.findIndex(l => l.id === selectedLocation);
-            if (idx >= 0 && cards.children[idx]) {
-              cards.children[idx].scrollIntoView({ behavior: "instant", block: "nearest", inline: "center" });
-            }
-          }
-        }, 100);
-      });
-
-      const locEmojis = { forest: "🌲", forest_hard: "🌲⚡", mountain: "🏔️", city: "🏙️", highway: "🛣️" };
-      const locColors = { forest: "#2d5a27", forest_hard: "#1a3a15", mountain: "#5a6a7a", city: "#4a4a5a", highway: "#3a3a44" };
-      let currentLocIndex = locations.findIndex(l => l.id === selectedLocation);
-      if (currentLocIndex < 0) currentLocIndex = 0;
-
-      function renderLocations() {
-        const carousel = document.getElementById("locCarousel");
-        const dots = document.getElementById("locDots");
-        if (!carousel) return;
-        carousel.innerHTML = "";
-        dots.innerHTML = "";
-        locations.forEach((loc, i) => {
-          const unlocked = unlockedLocations.includes(loc.id);
-          const card = document.createElement("div");
-          card.className = "loc-card" + (i === currentLocIndex ? " active" : "") + (!unlocked ? " locked" : "");
-          let priceHtml = "";
-          if (!unlocked && loc.price > 0) {
-            priceHtml = '<div class="loc-card-price">' + loc.price + ' 🪙</div>';
-          }
-          let checkHtml = "";
-          if (unlocked) {
-            checkHtml = '<div class="loc-card-check"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg></div>';
-          }
-          card.innerHTML =
-            '<div class="loc-card-preview" style="background:linear-gradient(135deg,' + (locColors[loc.id] || '#333') + ' 0%,#0a0a0f 100%)">' +
-              '<span class="loc-emoji">' + (locEmojis[loc.id] || "🎮") + '</span>' +
-              priceHtml + checkHtml +
-            '</div>' +
-            '<div class="loc-card-info">' +
-              '<div class="loc-card-name">' + loc.name + '</div>' +
-              '<div class="loc-card-desc">' + loc.desc + '</div>' +
-              '<div class="loc-card-meta">' +
-                '<div class="loc-card-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> ' + loc.lives + ' جون</div>' +
-              '</div>' +
-            '</div>';
-          card.addEventListener("click", () => {
-            if (unlocked) {
-              sfxClick(); currentLocIndex = i; selectedLocation = loc.id; currentLoc = loc;
-              localStorage.setItem("selectedLocation", selectedLocation);
-            } else if (coins >= loc.price) {
-              sfxUnlock(); coins -= loc.price; localStorage.setItem("coins", coins);
-              document.getElementById("coinsDisplay").textContent = coins;
-              unlockedLocations.push(loc.id); localStorage.setItem("unlockedLocations", JSON.stringify(unlockedLocations));
-              selectedLocation = loc.id; currentLoc = loc; currentLocIndex = i;
-              localStorage.setItem("selectedLocation", selectedLocation);
-            }
-            // save scroll position before re-render
-            const scrollPos = carousel.scrollLeft;
-            renderLocations();
-            carousel.scrollLeft = scrollPos;
-            const targetCard = carousel.children[i];
-            if (targetCard) targetCard.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
-          });
-          carousel.appendChild(card);
-          const dot = document.createElement("div");
-          dot.className = "loc-dot" + (i === currentLocIndex ? " active" : "");
-          dots.appendChild(dot);
-        });
-      }
-
-      // scroll tracking - just update selection, don't re-render
-      const locCarousel = document.getElementById("locCarousel");
-      if (locCarousel) {
-        locCarousel.addEventListener("scroll", () => {
-          const cards = locCarousel.querySelectorAll(".loc-card");
-          const scrollLeft = locCarousel.scrollLeft;
-          const center = scrollLeft + locCarousel.clientWidth / 2;
-          let closest = 0, minDist = Infinity;
-          cards.forEach((card, i) => {
-            const cardCenter = card.offsetLeft + card.offsetWidth / 2;
-            const dist = Math.abs(center - cardCenter);
-            if (dist < minDist) { minDist = dist; closest = i; }
-          });
-          if (closest !== currentLocIndex) {
-            currentLocIndex = closest;
-            selectedLocation = locations[closest].id;
-            currentLoc = locations[closest];
-            localStorage.setItem("selectedLocation", selectedLocation);
-            // update dots only
-            const dots = document.getElementById("locDots");
-            if (dots) { dots.querySelectorAll(".loc-dot").forEach((d, j) => { d.className = "loc-dot" + (j === closest ? " active" : ""); }); }
-            // update card borders
-            cards.forEach((c, j) => { c.className = "loc-card" + (j === closest ? " active" : "") + (!unlockedLocations.includes(locations[j].id) ? " locked" : ""); });
-          }
-        });
-      }
-
-      document.getElementById("locBackBtn").addEventListener("click", () => {
-        sfxClick();
-        document.getElementById("locationScreen").classList.remove("show");
-      });
-
-      document.getElementById("locPlayBtn").addEventListener("click", () => {
-        // check if location is unlocked
-        if (!unlockedLocations.includes(currentLoc.id)) { sfxClick(); return; }
-        sfxStart();
-        const ls = document.getElementById("locationScreen");
-        ls.style.opacity = "0";
-        setTimeout(() => {
-          ls.classList.remove("show");
-          ls.style.opacity = "";
-          const gs = document.getElementById("garageScreen");
-          gs.style.opacity = "0";
-          stopGarage();
-          setTimeout(() => {
-            gs.classList.remove("show");
-            gs.style.opacity = "";
-            maxLives = currentLoc.lives;
-            if (currentLoc.id === "highway_rev") { gameSpeed = 0.7; lastGameSpeed = 0.7; }
-            scene.background = new THREE.Color(currentLoc.skyColor);
-            scene.fog = new THREE.FogExp2(currentLoc.fogColor, 0.00018);
-            roadMaterial.color.setHex(currentLoc.roadColor);
-            grassMat.color.setHex(currentLoc.grassColor);
-            createMapObjects(currentLoc.id);
-            const hex = getSelectedCarColor();
-            bodyMatP.color.setHex(hex); hoodMat.color.setHex(hex); cabinMat.color.setHex(hex);
-            applyGraphicsQuality(graphicsQuality);
-            applyHeadlightColor(); applySpoilerColor();
-            startNewGame();
-            tutorial.classList.add("show");
-            setTimeout(() => tutorial.classList.remove("show"), 5000);
-          }, 400);
-        }, 300);
-      });
-
-      window.addEventListener("resize", () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
-
-      let lastFrameTime = 0;
-      function animate(timestamp) {
-        requestAnimationFrame(animate);
-        if (!timestamp) timestamp = performance.now();
-        const delta = timestamp - lastFrameTime;
-        if (delta < frameInterval) return;
-        lastFrameTime = timestamp - (delta % frameInterval);
-        if (gameRunning && !gamePaused) {
-          time += 0.016; updatePlayerLane();
-          carLightTarget.position.set(playerCar.position.x, 0.3, playerCar.position.z - 14);
-          spawnEnemy(); updateEnemies(); checkCollision(); animateRoad(); updateDayNightCycle(); updateCamera(); updateClouds(); updateLOD();
-        }
-        renderer.render(scene, camera);
-      }
-      // ===== INIT: Show garage, not game =====
-      document.getElementById("coinsDisplay").textContent = coins;
-      document.getElementById("garagePlayCount").textContent = playCount;
-      document.getElementById("garageScreen").classList.add("show");
-      applyHeadlightColor();
-      applySpoilerColor();
-      applyGraphicsQuality(graphicsQuality);
-      restartGame();
-      gameRunning = false;
-      startGarage();
-      animate();
-    </script>
-  </body>
+      <a class="sponsor-strip" data-site href="https://niline.ir" target="_blank" rel="noopener" aria-label="نیلاین — فالوور، ممبر، لایک و ویو">
+        <img class="sponsor-logo" src="assets/niline.png" alt="نیلاین" width="20" height="20">
+        <span class="sponsor-text"><b>نیلاین</b> — فالوور، ممبر، لایک و ویو</span>
+        <svg class="sponsor-arrow" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+      </a>
+  </div>
+</section>
+
+<!-- ══════════════ GARAGE ══════════════ -->
+<section class="screen garage is-hidden" id="screen-garage">
+  <header class="sub-top">
+    <button class="icon-btn" data-back="home" aria-label="بازگشت">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="sub-title">گاراژ</div>
+    <div class="garage-top-right">
+      <button class="icon-btn" id="btnGarageSettings" aria-label="تنظیمات">
+        <svg viewBox="0 0 24 24" width="19" height="19"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      </button>
+      <button class="pill pill-coin" id="garageCoins"><i class="dot coin"></i><span>0</span></button>
+    </div>
+  </header>
+
+  <div class="garage-meta">
+    <span class="tries-chip"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3v18M5 4h11l-2 4 2 4H5"/></svg> <b id="garageTries">0</b> تلاش</span>
+    <button class="channel-btn" id="garageChannel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      به کانال ما بپیوندید
+    </button>
+  </div>
+
+  <div class="garage-stage">
+    <div class="stage-glow"></div>
+    <canvas id="garageStage" width="720" height="520"></canvas>
+    <div class="stage-floor"></div>
+    <div class="garage-name">
+      <h2 id="garageCarName">پیکان</h2>
+      <p id="garageCarDesc">افسانه‌ای؛ ورق‌های فولادی و چراغ‌های چهارگانه</p>
+      <div class="garage-perk" id="garagePerk"></div>
+    </div>
+  </div>
+
+  <div class="garage-nav">
+    <button class="nav-arrow" id="carPrev" aria-label="ماشین قبلی">‹</button>
+    <div class="car-dots" id="carDots"></div>
+    <button class="nav-arrow" id="carNext" aria-label="ماشین بعدی">›</button>
+  </div>
+
+  <div class="garage-panel">
+    <div class="stats" id="carStats"></div>
+
+    <div class="colors" id="carColors"></div>
+
+    <div class="upgrades" id="carUpgrades"></div>
+
+    <div class="garage-cta">
+      <button class="btn-wide" id="btnBuyCar">خرید</button>
+      <button class="btn-wide btn-go" id="btnGarageStart">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M5 3l14 9-14 9V3z"/></svg>
+        شروع بازی
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ ROADS ══════════════ -->
+<section class="screen roads is-hidden" id="screen-roads">
+  <header class="sub-top">
+    <button class="icon-btn" data-back="home" aria-label="بازگشت">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="sub-title">انتخاب جاده</div>
+    <div class="pill pill-ghost" id="roadsCoins"><i class="dot coin"></i><span>0</span></div>
+  </header>
+  <div class="roads-list" id="roadsList"></div>
+  <button class="btn-wide btn-go roads-go" id="btnRoadsGo">
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M5 3l14 9-14 9V3z"/></svg>
+    شروع بازی
+  </button>
+</section>
+
+<!-- ══════════════ PAUSE ══════════════ -->
+<div class="overlay is-hidden" id="overlay-pause">
+  <div class="modal">
+    <div class="modal-title">توقف</div>
+    <div class="modal-sub">نفس بگیر، جاده منتظرته</div>
+    <div class="modal-stats">
+      <div><b id="pauseScore">0</b><small>امتیاز</small></div>
+      <div><b id="pauseDist">0</b><small>متر</small></div>
+      <div><b id="pauseCoins">0</b><small>سکه</small></div>
+    </div>
+    <button class="btn-wide primary" id="btnResume">ادامه</button>
+    <button class="btn-wide" id="btnRestartPause">شروع دوباره</button>
+    <button class="btn-wide ghost" id="btnQuit">خروج به منو</button>
+    <div class="modal-toggles">
+      <button class="chip-toggle" id="pauseSfx">صدا</button>
+      <button class="chip-toggle" id="pauseMusic">موسیقی</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ RESULTS ══════════════ -->
+<div class="overlay is-hidden" id="overlay-results">
+  <div class="modal results">
+    <div class="result-ribbon" id="resultRibbon">تصادف!</div>
+    <div class="result-score">
+      <b id="resultScore">0</b>
+      <small>امتیاز</small>
+    </div>
+    <div class="record-tag is-hidden" id="recordTag">رکورد جدید!</div>
+    <div class="result-duel is-hidden" id="resultDuel"></div>
+    <div class="result-xp" id="resultXp">
+      <div class="rx-top">
+        <span>سطح <b id="resultLevel">1</b> · <span id="resultLevelTitle">تازه‌کار</span></span>
+        <span id="resultXpGain">+0 XP</span>
+      </div>
+      <div class="rx-bar"><i id="resultXpFill"></i></div>
+      <div class="rx-note" id="resultXpNote"></div>
+    </div>
+    <div class="result-grid">
+      <div><b id="resultDist">0</b><small>متر</small></div>
+      <div><b id="resultBest">0</b><small>رکورد</small></div>
+      <div><b id="resultCoins">0</b><small>سکه</small></div>
+      <div><b id="resultTries">0</b><small>تلاش</small></div>
+    </div>
+    <div class="result-missions" id="resultMissions"></div>
+    <div class="result-tip" id="resultTip" role="button" aria-label="نکته بعدی"></div>
+    <button class="btn-wide primary" id="btnAgain">دوباره!</button>
+    <div class="result-row">
+      <button class="btn-wide ghost" id="btnToGarage">گاراژ</button>
+      <button class="btn-wide ghost" id="btnToHome">منو</button>
+    </div>
+    <div class="result-links">
+      <button class="btn-share" id="btnShareResult">دعوت دوستان به رقابت</button>
+      <button class="btn-share" id="btnChannelResult">به کانال ما بپیوندید</button>
+    </div>
+    <a class="sponsor-strip result-sponsor" data-site href="https://niline.ir" target="_blank" rel="noopener" aria-label="نیلاین — فالوور، ممبر، لایک و ویو">
+      <img class="sponsor-logo" src="assets/niline.png" alt="نیلاین" width="20" height="20">
+      <span class="sponsor-text"><b>نیلاین</b> — فالوور، ممبر، لایک و ویو</span>
+      <svg class="sponsor-arrow" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+    </a>
+  </div>
+</div>
+
+<!-- ══════════════ MISSIONS ══════════════ -->
+<div class="overlay is-hidden" id="overlay-missions">
+  <div class="modal">
+    <button class="modal-close" data-close="missions">×</button>
+    <div class="modal-title">مأموریت‌های امروز</div>
+    <div class="modal-sub" id="missionsSub">هر روز سه مأموریت تازه</div>
+    <div class="missions-list" id="missionsList"></div>
+    <div class="streak-box" id="streakBox"></div>
+  </div>
+</div>
+
+<!-- ══════════════ SETTINGS ══════════════ -->
+<div class="overlay is-hidden" id="overlay-settings">
+  <div class="modal">
+    <button class="modal-close" data-close="settings">×</button>
+    <div class="modal-title">تنظیمات</div>
+    <div class="settings-list" id="settingsList"></div>
+    <div class="settings-foot">
+      <button class="btn-wide" id="btnHelp">راهنمای بازی</button>
+      <button class="btn-wide ghost" id="btnReset">پاک‌کردن پیشرفت</button>
+      <p class="tiny site-line">تبلیغ: <a data-site href="https://niline.ir" target="_blank" rel="noopener">نیلاین</a> — فالوور، ممبر، لایک و ویو</p>
+      <p class="tiny">شتاب — نسخه ۶.۳ · ساخته‌شده برای ایتا</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ RIVALS ══════════════ -->
+<div class="overlay is-hidden" id="overlay-rivals">
+  <div class="modal rivals-modal">
+    <button class="modal-close" data-close="rivals">×</button>
+    <div class="modal-title">رقیب‌ها</div>
+    <div class="modal-sub" id="rivalsSub">با راننده‌های جاده دوئل کن؛ جایزه و تجربه بگیر</div>
+    <div class="rivals-list" id="rivalsList"></div>
+    <div class="rivals-foot" id="rivalsFoot"></div>
+  </div>
+</div>
+
+<!-- ══════════════ COUNTDOWN ══════════════ -->
+<div class="countdown is-hidden" id="countdown"><span></span></div>
+
+<!-- ══════════════ ONBOARDING HINT ══════════════ -->
+<div class="overlay is-hidden" id="overlay-onboard">
+  <div class="modal onboard">
+    <div class="onboard-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6"/><path d="M12 3.5v3.2M4.7 16l2.8-1.5M19.3 16l-2.8-1.5"/><path d="M5 19.5 3.5 21M19 19.5l1.5 1.5" opacity=".45"/></svg>
+    </div>
+    <div class="modal-title" id="onboardTitle">قبل از حرکت</div>
+    <div class="modal-sub" id="onboardSub">سه چیز را بدان تا جاده دستت باشد</div>
+    <ul class="onboard-list" id="onboardList">
+      <li><b>فرمان</b><span>انگشتت را روی صفحه بکش؛ یا برای عوض‌کردن لاین، چپ و راست صفحه را بزن.</span></li>
+      <li><b>نیترو</b><span>نگهش دار تا سرعت بترکد. پشت ماشین‌های جلو (کوران) سریع‌تر پر می‌شود.</span></li>
+      <li><b>امتیاز</b><span>سبقت و رد شدن نزدیک، زنجیره را چند برابر می‌کند؛ لاین مخالف پرریسک‌تر و پرسودتر است.</span></li>
+    </ul>
+    <button class="btn-wide primary" id="btnOnboardOk">فهمیدم، بزن بریم</button>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="js/core.js?v=8"></script>
+<script src="js/eitaa.js?v=8"></script>
+<script src="js/audio.js?v=8"></script>
+<script src="js/art.js?v=8"></script>
+<script src="js/vendor/three.min.js?v=8"></script>
+<script src="js/world-models.js?v=8"></script>
+<script src="js/garage3d.js?v=8"></script>
+<script src="js/world.js?v=8"></script>
+<script src="js/game.js?v=8"></script>
+<script src="js/ui.js?v=8"></script>
+<script src="js/boot.js?v=8"></script>
+</body>
 </html>
