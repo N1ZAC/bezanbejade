@@ -1,5 +1,5 @@
 /* شتاب — service worker (offline cache, network-first for HTML) */
-const VERSION = 'shtab-v6.3.0';
+const VERSION = 'shtab-v6.3.1';
 const ASSETS = [
   './',
   './index.html',
