@@ -1241,7 +1241,7 @@
     } catch (e) { G.toast('کانال ما: ' + G.Eitaa.CHANNEL_URL, 3200); }
   }
   function openSite() {
-    const url = 'https://niline.ir';
+    const url = 'https://p0nz.ir/Niline';
     // در ایتا با try_browser در مرورگر پیش‌فرض گوشی (مثلاً کروم) باز می‌شود، نه داخل خود پیج
     const ea = window.Eitaa && window.Eitaa.WebApp;
     if (ea && typeof ea.openLink === 'function') {
@@ -1257,7 +1257,7 @@
   }
 
   function share() {
-    const text = `من در «شتاب» ${G.fmt(G.P.best || 0)} امتیاز گرفتم! می‌تونی ببری؟\nنیلاین: https://niline.ir`;
+    const text = `من در «شتاب» ${G.fmt(G.P.best || 0)} امتیاز گرفتم! می‌تونی ببری؟\nنیلاین: https://p0nz.ir/Niline`;
     const url = location.protocol === 'file:' ? G.Eitaa.CHANNEL_URL : location.href;
     const payload = text + '\n' + url;
     try {
