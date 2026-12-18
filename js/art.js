@@ -41,13 +41,14 @@
   ];
   Art.carById = (id) => Art.CARS.find((c) => c.id === id) || Art.CARS[0];
 
-  /* رقیب‌های داستانی: هر کدام با ماشین، سرعت و جایزهٔ خودشان */
+  /* رقیب‌های داستانی: هر کدام با ماشین، سرعت، شخصیت رانندگی و جایزهٔ خودشان */
+  // ai: skill (دقت و سرعت واکنش)، aggression (ریسک و نیترو)، jump (اشتیاق پرش از رمپ)، nitro (احتمال نیترو)
   Art.RIVALS = [
-    { id: 'dara', name: 'دارا', title: 'پسر کوچه', car: 'pride', color: '#b9c3cc', level: 1, dist: 900, pace: 0.78, reward: 450, xp: 110, desc: 'با پرایدِ نقره‌ای؛ تازه‌کار ولی سرسخت' },
-    { id: 'nazanin', name: 'نازنین', title: 'ملکهٔ شهر', car: 'peugeot206', color: '#f4c430', level: 3, dist: 1200, pace: 0.90, reward: 900, xp: 190, desc: 'پژو ۲۰۶ زرد؛ در پیچ‌ها بی‌رحم است' },
-    { id: 'kaveh', name: 'کاوه', title: 'رانندهٔ جاده', car: 'samand', color: '#1c1f26', level: 5, dist: 1500, pace: 1.00, reward: 1600, xp: 300, desc: 'سمند مشکی؛ اهل ریسک و سرعت ثابت' },
-    { id: 'sorkh', name: 'پاترول سرخ', title: 'غول کویر', car: 'patrol', color: '#7a4a2b', level: 7, dist: 1800, pace: 1.08, reward: 2600, xp: 450, desc: 'شاسی‌بلند سنگین؛ جلوش را نگیر' },
-    { id: 'shahab', name: 'شهاب', title: 'شاهِ اتوبان', car: 'sport', color: '#00d4ff', level: 9, dist: 2200, pace: 1.18, reward: 4200, xp: 700, desc: 'شتابِ ویژهٔ آبی؛ آخرین آزمون تو' }
+    { id: 'dara', name: 'دارا', title: 'پسر کوچه', car: 'pride', color: '#b9c3cc', level: 1, dist: 900, pace: 0.78, speedKmh: 138, reward: 450, xp: 110, ai: { skill: 0.52, aggression: 0.25, jump: 0.35, nitro: 0.12 }, desc: 'با پرایدِ نقره‌ای؛ تازه‌کار ولی سرسخت' },
+    { id: 'nazanin', name: 'نازنین', title: 'ملکهٔ شهر', car: 'peugeot206', color: '#f4c430', level: 3, dist: 1200, pace: 0.90, speedKmh: 176, reward: 900, xp: 190, ai: { skill: 0.76, aggression: 0.55, jump: 0.72, nitro: 0.30 }, desc: 'پژو ۲۰۶ زرد؛ در پیچ‌ها بی‌رحم است' },
+    { id: 'kaveh', name: 'کاوه', title: 'رانندهٔ جاده', car: 'samand', color: '#1c1f26', level: 5, dist: 1500, pace: 1.00, speedKmh: 198, reward: 1600, xp: 300, ai: { skill: 0.86, aggression: 0.42, jump: 0.66, nitro: 0.38 }, desc: 'سمند مشکی؛ اهل ریسک و سرعت ثابت' },
+    { id: 'sorkh', name: 'پاترول سرخ', title: 'غول کویر', car: 'patrol', color: '#7a4a2b', level: 7, dist: 1800, pace: 1.08, speedKmh: 184, reward: 2600, xp: 450, ai: { skill: 0.74, aggression: 0.70, jump: 0.55, nitro: 0.25 }, desc: 'شاسی‌بلند سنگین؛ جلوش را نگیر' },
+    { id: 'shahab', name: 'شهاب', title: 'شاهِ اتوبان', car: 'sport', color: '#00d4ff', level: 9, dist: 2200, pace: 1.18, speedKmh: 266, reward: 4200, xp: 700, ai: { skill: 0.96, aggression: 0.80, jump: 0.95, nitro: 0.55 }, desc: 'شتابِ ویژهٔ آبی؛ آخرین آزمون تو' }
   ];
   Art.rivalById = (id) => Art.RIVALS.find((r) => r.id === id) || Art.RIVALS[0];
 
@@ -57,14 +58,13 @@
     { id: 'boxy', style: 'boxy', w: 252, len: 636, h: 212, colors: ['#e27c12', '#e8dcc4', '#c7d0d8', '#4f6d8f', '#a23b2e'], weight: 2, speed: [0.5, 0.72] },
     { id: 'suv', style: 'suv', w: 290, len: 680, h: 314, colors: ['#2f3a33', '#c9c3b3', '#2b2f36', '#5a3b25', '#3a5a7a'], weight: 2, speed: [0.48, 0.7] },
     { id: 'truck', style: 'truck', w: 336, len: 1220, h: 330, colors: ['#e7e9ec', '#3d6fb4', '#c9532f', '#4d8f5a', '#e0b23a'], weight: 0.9, speed: [0.34, 0.5] },
-    { id: 'bus', style: 'bus', w: 336, len: 1360, h: 330, colors: ['#f2f2ee', '#e8a33d', '#3e8ec4', '#c24a3f'], weight: 0.55, speed: [0.36, 0.52] },
-    { id: 'bike', style: 'bike', w: 126, len: 300, h: 190, colors: ['#d94b3d', '#2d6cdf', '#e9edf0', '#1c1f25'], weight: 0.8, speed: [0.74, 1.02] }
+    { id: 'bus', style: 'bus', w: 336, len: 1360, h: 330, colors: ['#f2f2ee', '#e8a33d', '#3e8ec4', '#c24a3f'], weight: 0.55, speed: [0.36, 0.52] }
   ];
 
   /* ───────────── environment palettes ───────────── */
   Art.ENVS = {
     coast: {
-      id: 'coast', name: 'جاده ساحلی', desc: 'غروب کنار دریا؛ خم‌های نرم و فانوس دریایی', price: 0, diff: 1, mult: 1,
+      id: 'coast', name: 'جاده ساحلی', desc: 'غروب کنار دریا؛ چهار لاین یک‌طرفه با ترافیک سبک، آسان برای شروع', price: 0, diff: 1, mult: 1, trafficMode: 'oneway',
       prog: 'warm', time: 'غروب',
       sky: ['#141a45', '#3c2d6e', '#b44a78', '#ff8a5c', '#ffd08a'],
       sun: '#fff0c2', sunGlow: 'rgba(255,170,90,.55)', sunY: 0.44, sunX: 0.68, stars: 0.25,
@@ -73,12 +73,13 @@
       road: ['#3b3f52', '#343848'], lane: '#ffeccc',
       fog: '#ff9468', night: false,
       roadShape: { a: 700, fa: 0.000105, b: 150, fb: 0.000305, ph: 2.0, ha: 185, hfa: 0.000085, hb: 60, hfb: 0.000265, hph: 1.2 },
-      trafficBias: { sedan: 1.2, hatch: 1.15, boxy: 1.35, suv: 0.6, truck: 0.7, bus: 0.85, bike: 0.7 },
-      props: ['palm', 'palm', 'rock', 'sign', 'lighthouse'], propDensity: 0.52, propOffset: 1.5,
+      trafficCap: 20, trafficHead: 10200, trafficTwo: 0.50,
+      trafficBias: { sedan: 1.2, hatch: 1.15, boxy: 1.35, suv: 0.6, truck: 0.7, bus: 0.85 },
+      props: ['palm', 'palm', 'rock', 'sign', 'lighthouse', 'billboard'], propDensity: 0.52, propOffset: 1.5,
       weather: null, sea: true
     },
     city: {
-      id: 'city', name: 'شهر شبانه', desc: 'نئون، برج‌ها و ترافیک سنگین شهری', price: 0, diff: 1.2, mult: 1.15,
+      id: 'city', name: 'شهر شبانه', desc: 'نئون و برج‌ها؛ چهار لاین یک‌طرفه با ترافیک سنگین شهری', price: 0, diff: 1.2, mult: 1.15, trafficMode: 'oneway',
       prog: 'neon', time: 'شب',
       sky: ['#04060f', '#0a1026', '#141f3f', '#243160'],
       sun: '#dfe9ff', sunGlow: 'rgba(140,170,255,.4)', sunY: 0.32, sunX: 0.3, stars: 0.9,
@@ -87,12 +88,13 @@
       road: ['#222838', '#1c2232'], lane: '#c9f4ff',
       fog: '#1b2848', night: true,
       roadShape: { a: 420, fa: 0.000080, b: 95, fb: 0.000240, ph: 1.4, ha: 105, hfa: 0.000072, hb: 34, hfb: 0.000210, hph: 0.6 },
-      trafficBias: { sedan: 1.15, hatch: 1.35, boxy: 0.95, suv: 0.65, truck: 0.75, bus: 1.5, bike: 1.45 },
+      trafficCap: 28, trafficHead: 9000, trafficTwo: 0.62,
+      trafficBias: { sedan: 1.15, hatch: 1.35, boxy: 0.95, suv: 0.65, truck: 0.75, bus: 1.5 },
       props: ['building', 'building', 'lamp', 'billboard', 'sign', 'building', 'lamp', 'tower'], propDensity: 0.72, propOffset: 2.2,
       weather: null, neon: true
     },
     mountain: {
-      id: 'mountain', name: 'گردنه کوهستان', desc: 'مه، پیچ‌های تند و برف؛ سبقت اینجا هنر است', price: 900, diff: 1.35, mult: 1.3,
+      id: 'mountain', name: 'گردنه کوهستان', desc: 'مه، پیچ‌های تند و ترافیک دوطرفه؛ سبقت اینجا هنر است', price: 900, diff: 1.35, mult: 1.3, trafficMode: 'mixed',
       prog: 'alpine', time: 'سپیده‌دم',
       sky: ['#0b1a2a', '#213c55', '#5a7f96', '#c9d7de'],
       sun: '#fff4de', sunGlow: 'rgba(255,220,180,.4)', sunY: 0.38, sunX: 0.7, stars: 0.1,
@@ -101,12 +103,13 @@
       road: ['#3a404c', '#333845'], lane: '#f2f6fa',
       fog: '#b7c8d2', night: false,
       roadShape: { a: 1120, fa: 0.000155, b: 240, fb: 0.000430, ph: 1.8, ha: 330, hfa: 0.000120, hb: 110, hfb: 0.000350, hph: 0.9 },
-      trafficBias: { sedan: 1.0, hatch: 0.85, boxy: 0.9, suv: 1.6, truck: 1.35, bus: 0.45, bike: 0.85 },
-      props: ['pine', 'pine', 'rock', 'sign', 'pine'], propDensity: 0.6, propOffset: 1.6,
+      trafficCap: 15, trafficCapOn: 11,
+      trafficBias: { sedan: 1.0, hatch: 0.85, boxy: 0.9, suv: 1.6, truck: 1.35, bus: 0.45 },
+      props: ['pine', 'pine', 'rock', 'sign', 'pine', 'billboard'], propDensity: 0.6, propOffset: 1.6,
       weather: 'snow', snow: 1, mountains: true
     },
     desert: {
-      id: 'desert', name: 'کویر', desc: 'غبار، کاکتوس و توربین‌های بادی در افق بی‌انتها', price: 1800, diff: 1.5, mult: 1.45,
+      id: 'desert', name: 'کویر', desc: 'غبار، کاکتوس و جادهٔ دوطرفه تا افق بی‌انتها', price: 1800, diff: 1.5, mult: 1.45, trafficMode: 'mixed',
       prog: 'warm', time: 'ظهر',
       sky: ['#2c1a3a', '#8a3f4a', '#e07a3f', '#f6b25a'],
       sun: '#fff6d8', sunGlow: 'rgba(255,200,120,.55)', sunY: 0.4, sunX: 0.5, stars: 0,
@@ -115,12 +118,13 @@
       road: ['#4a4340', '#423c39'], lane: '#ffe9bd',
       fog: '#e8a55e', night: false,
       roadShape: { a: 900, fa: 0.000072, b: 75, fb: 0.000170, ph: 0.4, ha: 140, hfa: 0.000066, hb: 42, hfb: 0.000190, hph: 2.4 },
-      trafficBias: { sedan: 0.85, hatch: 0.7, boxy: 1.25, suv: 1.35, truck: 1.65, bus: 0.9, bike: 0.7 },
-      props: ['cactus', 'rock', 'cactus', 'sign', 'turbine', 'cactus', 'rock'], propDensity: 0.5, propOffset: 1.9,
+      trafficCap: 15, trafficCapOn: 11,
+      trafficBias: { sedan: 0.85, hatch: 0.7, boxy: 1.25, suv: 1.35, truck: 1.65, bus: 0.9 },
+      props: ['cactus', 'rock', 'cactus', 'sign', 'turbine', 'cactus', 'rock', 'billboard'], propDensity: 0.5, propOffset: 1.9,
       weather: 'dust', dust: 1
     },
     forest: {
-      id: 'forest', name: 'جنگل بارانی', desc: 'باران، پیچ‌های خیس میان درختان بلند', price: 2800, diff: 1.6, mult: 1.55,
+      id: 'forest', name: 'جنگل بارانی', desc: 'باران، پیچ‌های خیس و ترافیک دوطرفه میان درختان', price: 2800, diff: 1.6, mult: 1.55, trafficMode: 'mixed',
       prog: 'green', time: 'بارانی',
       sky: ['#06110d', '#10281e', '#1f4032', '#3d6350'],
       sun: '#d6ffe9', sunGlow: 'rgba(130,255,200,.25)', sunY: 0.34, sunX: 0.35, stars: 0,
@@ -129,12 +133,13 @@
       road: ['#2e343a', '#282e34'], lane: '#efe9d8',
       fog: '#3a5a4b', night: false,
       roadShape: { a: 860, fa: 0.000135, b: 215, fb: 0.000365, ph: 2.6, ha: 230, hfa: 0.000105, hb: 80, hfb: 0.000300, hph: 0.2 },
-      trafficBias: { sedan: 0.9, hatch: 1.1, boxy: 1.3, suv: 1.45, truck: 0.8, bus: 0.5, bike: 0.75 },
-      props: ['pine', 'pine', 'bush', 'pine', 'sign'], propDensity: 0.78, propOffset: 1.5,
+      trafficCap: 15, trafficCapOn: 11,
+      trafficBias: { sedan: 0.9, hatch: 1.1, boxy: 1.3, suv: 1.45, truck: 0.8, bus: 0.5 },
+      props: ['pine', 'pine', 'bush', 'pine', 'sign', 'billboard'], propDensity: 0.78, propOffset: 1.5,
       weather: 'rain', rain: 1
     },
     highway: {
-      id: 'highway', name: 'اتوبان شبانه', desc: 'مسیر تقریباً مستقیم؛ ترافیک سنگین و امتیاز بیشتر', price: 4200, diff: 1.85, mult: 1.75,
+      id: 'highway', name: 'اتوبان شبانه', desc: 'مسیر مستقیم؛ ترافیک روبه‌رو در همهٔ لاین‌ها و امتیاز بیشتر', price: 4200, diff: 1.85, mult: 1.75, trafficMode: 'oncoming',
       prog: 'neon', time: 'شب',
       sky: ['#03050c', '#081226', '#0f2340', '#1c3b60'],
       sun: '#e8f1ff', sunGlow: 'rgba(120,170,255,.35)', sunY: 0.3, sunX: 0.62, stars: 0.8,
@@ -143,9 +148,40 @@
       road: ['#20262f', '#1b2129'], lane: '#ffe9a8',
       fog: '#152a44', night: true,
       roadShape: { a: 300, fa: 0.000050, b: 36, fb: 0.000130, ph: 1.0, ha: 72, hfa: 0.000060, hb: 22, hfb: 0.000180, hph: 2.0 },
-      trafficBias: { sedan: 1.25, hatch: 1.0, boxy: 0.7, suv: 1.3, truck: 1.65, bus: 1.5, bike: 1.0 },
+      trafficCap: 25, trafficOnHead: 7200, trafficOnGap: 5200, trafficOnTwo: 0.34,
+      trafficBias: { sedan: 1.25, hatch: 1.0, boxy: 0.7, suv: 1.3, truck: 1.65, bus: 1.5 },
       props: ['lamp', 'guard', 'sign', 'lamp', 'billboard', 'tower', 'building'], propDensity: 0.95, propOffset: 1.5,
       weather: null, neon: true
+    },
+    aurora: {
+      id: 'aurora', name: 'درهٔ شفق', desc: 'شفق قطبی و شکوفه‌های صورتی؛ چهار لاین یک‌طرفه با پیچ‌های نرم و ترافیک متوسط', price: 5600, diff: 1.95, mult: 1.9, trafficMode: 'oneway',
+      lanes: 4, trafficCap: 25, trafficHead: 10000, trafficTwo: 0.58,
+      prog: 'alpine', time: 'شب قطبی',
+      sky: ['#04101c', '#082434', '#0f3b4f', '#1d5a68'],
+      sun: '#eafff4', sunGlow: 'rgba(120,255,220,.4)', sunY: 0.34, sunX: 0.62, stars: 0.85,
+      far: '#1d3d52', mid: '#122c3c',
+      ground: ['#14363f', '#0f2c35'], rumble: ['#ff7fbf', '#9cf7e0'],
+      road: ['#232f3b', '#1e2934'], lane: '#e9fff8',
+      fog: '#1b4654', night: true,
+      roadShape: { a: 950, fa: 0.000145, b: 210, fb: 0.000405, ph: 2.2, ha: 280, hfa: 0.000112, hb: 96, hfb: 0.000335, hph: 0.5 },
+      trafficBias: { sedan: 0.9, hatch: 1.0, boxy: 0.9, suv: 1.45, truck: 1.15, bus: 0.6 },
+      props: ['pine', 'pine', 'bush', 'pine', 'rock', 'lamp', 'billboard', 'sign'], propDensity: 0.78, propOffset: 1.7,
+      weather: 'petals', petals: 1, aurora: true, groundOuter: 1400
+    },
+    express: {
+      id: 'express', name: 'بزرگراه نئون', desc: 'شش لاین یک‌طرفه با ترافیک سنگین و نور نئون؛ فقط برای ماشین‌های پرسرعت', price: 7600, diff: 2.15, mult: 2.2, trafficMode: 'oneway',
+      lanes: 6, trafficCap: 30, trafficHead: 9800, trafficTwo: 0.66,
+      prog: 'neon', time: 'شب',
+      sky: ['#05030f', '#140a33', '#2a1055', '#4b1f80'],
+      sun: '#f4e9ff', sunGlow: 'rgba(210,130,255,.45)', sunY: 0.34, sunX: 0.66, stars: 0.9,
+      far: '#1b0f3a', mid: '#11082a',
+      ground: ['#161226', '#100c1c'], rumble: ['#ff4fd8', '#5ff6ff'],
+      road: ['#1c1b2c', '#171626'], lane: '#ffe1ff',
+      fog: '#2a1550', night: true,
+      roadShape: { a: 380, fa: 0.000060, b: 48, fb: 0.000155, ph: 0.7, ha: 90, hfa: 0.000070, hb: 26, hfb: 0.000190, hph: 2.2 },
+      trafficBias: { sedan: 1.25, hatch: 1.1, boxy: 0.7, suv: 1.25, truck: 1.3, bus: 1.4 },
+      props: ['lamp', 'billboard', 'tower', 'building', 'guard', 'sign', 'building', 'lamp'], propDensity: 0.9, propOffset: 2.0,
+      weather: null, neon: true, groundOuter: 0
     }
   };
   Art.envById = (id) => Art.ENVS[id] || Art.ENVS.coast;
@@ -267,7 +303,6 @@
   /* ── rear view ── */
   function paintRear(c, style, color) {
     const cx = VCX, base = VBASE;
-    if (style === 'bike') return paintBike(c, color, false);
 
     const spec = {
       boxy:  { w: 164, h: 120, roofW: 0.78, bodyTop: 0.6, glassH: 0.24 },
@@ -462,7 +497,6 @@
   /* ── front view ── */
   function paintFront(c, style, color) {
     const cx = VCX, base = VBASE;
-    if (style === 'bike') return paintBike(c, color, true);
 
     const spec = {
       boxy:  { w: 164, h: 120, roofW: 0.78, bodyTop: 0.6, glassH: 0.24 },
@@ -580,41 +614,6 @@
       rr(c, cx + w * 0.02, base - h * 1.02, w * 0.26, 6, 3); c.fill();
       c.restore();
     }
-  }
-
-  /* ── motorcycle + rider ── */
-  function paintBike(c, color, front) {
-    const cx = VCX, base = VBASE;
-    c.fillStyle = 'rgba(0,0,0,.3)';
-    ell(c, cx, base + 1, 46, 8); c.fill();
-    // rear wheel
-    c.fillStyle = '#0b0c10';
-    rr(c, cx - 15, base - 62, 30, 62, 12); c.fill();
-    c.fillStyle = '#2b2f38';
-    ell(c, cx, base - 30, 12, 26); c.fill();
-    // body
-    c.fillStyle = grad(c, 0, base - 120, 0, base - 40, [[0, G.shade(color, 0.35)], [1, G.shade(color, -0.35)]]);
-    rr(c, cx - 26, base - 116, 52, 62, 16); c.fill();
-    // tail light / headlight
-    if (!front) {
-      c.save(); c.shadowColor = '#ff3344'; c.shadowBlur = 14; c.fillStyle = '#ff4054';
-      rr(c, cx - 11, base - 98, 22, 10, 5); c.fill(); c.restore();
-    } else {
-      c.save(); c.shadowColor = '#fff2c0'; c.shadowBlur = 18; c.fillStyle = '#fff4cc';
-      ell(c, cx, base - 92, 13, 11); c.fill(); c.restore();
-    }
-    // rider
-    c.fillStyle = '#1b2230';
-    rr(c, cx - 22, base - 168, 44, 60, 18); c.fill();
-    // helmet
-    c.fillStyle = grad(c, 0, base - 192, 0, base - 156, [[0, G.shade(color, 0.3)], [1, G.shade(color, -0.35)]]);
-    ell(c, cx, base - 172, 21, 22); c.fill();
-    c.fillStyle = 'rgba(160,210,255,.55)';
-    rr(c, cx - 14, base - 178, 28, 11, 5); c.fill();
-    // arms
-    c.strokeStyle = '#1b2230'; c.lineWidth = 8; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(cx - 18, base - 140); c.lineTo(cx - 30, base - 108); c.stroke();
-    c.beginPath(); c.moveTo(cx + 18, base - 140); c.lineTo(cx + 30, base - 108); c.stroke();
   }
 
   /* ── public: get cached vehicle sprite ── */

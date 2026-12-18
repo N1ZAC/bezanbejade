@@ -1,23 +1,23 @@
 /* شتاب — service worker (offline cache, network-first for HTML) */
-const VERSION = 'shtab-v6.3.1';
+const VERSION = 'shtab-v6.6.0';
 const ASSETS = [
   './',
   './index.html',
-  './css/style.css?v=8',
-  './js/core.js?v=8',
-  './js/eitaa.js?v=8',
-  './js/audio.js?v=8',
-  './js/art.js?v=8',
-  './js/vendor/three.min.js?v=8',
-  './js/world-models.js?v=8',
-  './js/garage3d.js?v=8',
-  './js/world.js?v=8',
-  './js/game.js?v=8',
-  './js/ui.js?v=8',
-  './js/boot.js?v=8',
-  './manifest.json?v=8',
-  './Shabnam.woff2?v=8',
-  './assets/niline.png?v=8'
+  './css/style.css?v=11',
+  './js/core.js?v=11',
+  './js/eitaa.js?v=11',
+  './js/audio.js?v=11',
+  './js/art.js?v=11',
+  './js/vendor/three.min.js?v=11',
+  './js/world-models.js?v=11',
+  './js/garage3d.js?v=11',
+  './js/world.js?v=11',
+  './js/game.js?v=11',
+  './js/ui.js?v=11',
+  './js/boot.js?v=11',
+  './manifest.json?v=11',
+  './Shabnam.woff2?v=11',
+  './assets/niline.png?v=11'
 ];
 
 self.addEventListener('install', (e) => {

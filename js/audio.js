@@ -31,6 +31,35 @@
     return buf;
   }
 
+  /* ───────────── per-car engine profiles (distinct voice for every car) ───────────── */
+  // هر ماشین امضای صوتی خودش را دارد: جنس موج، فرکانس پایه، کشش دور موتور، فیلتر و باد
+  const ENGINE_PROFILES = {
+    paykan: { key: 'paykan', o1: 'sawtooth', o2: 'square',   base: 43, span: 96,  ratio: 1.502, o2g: 0.42, cut0: 250, cutSpan: 760,  q: 2.7, vol: 0.070, volSpan: 0.050, nitroHz: 22, nitroCut: 360, wind: 0.90 },
+    pride:  { key: 'pride',  o1: 'triangle', o2: 'sawtooth', base: 52, span: 118, ratio: 2.01,  o2g: 0.26, cut0: 390, cutSpan: 1020, q: 1.7, vol: 0.060, volSpan: 0.060, nitroHz: 28, nitroCut: 440, wind: 1.08 },
+    pe206:  { key: 'pe206',  o1: 'square',   o2: 'sawtooth', base: 61, span: 136, ratio: 3.01,  o2g: 0.20, cut0: 540, cutSpan: 1280, q: 3.4, vol: 0.047, volSpan: 0.058, nitroHz: 34, nitroCut: 520, wind: 1.00 },
+    samand: { key: 'samand', o1: 'sawtooth', o2: 'triangle', base: 49, span: 110, ratio: 2.00,  o2g: 0.32, cut0: 330, cutSpan: 1040, q: 2.1, vol: 0.062, volSpan: 0.056, nitroHz: 26, nitroCut: 410, wind: 1.02 },
+    patrol: { key: 'patrol', o1: 'square',   o2: 'square',   base: 33, span: 74,  ratio: 0.501, o2g: 0.50, cut0: 190, cutSpan: 600,  q: 3.1, vol: 0.082, volSpan: 0.048, nitroHz: 16, nitroCut: 280, wind: 1.24 },
+    sport:  { key: 'sport',  o1: 'sawtooth', o2: 'sawtooth', base: 68, span: 164, ratio: 2.995, o2g: 0.30, cut0: 640, cutSpan: 1940, q: 4.3, vol: 0.056, volSpan: 0.066, nitroHz: 42, nitroCut: 620, wind: 1.16 }
+  };
+  let carProfileId = 'samand';
+
+  function applyCarProfile(id) {
+    const p = ENGINE_PROFILES[id] || ENGINE_PROFILES.samand;
+    carProfileId = p.key;
+    if (!ctx || !engine) return;
+    const now = ctx.currentTime;
+    engine.o1.type = p.o1;
+    engine.o2.type = p.o2;
+    engine.o2g.gain.setTargetAtTime(p.o2g, now, 0.04);
+    engine.eFilter.Q.setTargetAtTime(p.q, now, 0.06);
+    engine.profile = p;
+  }
+  function setCar(style) {
+    if (!ENGINE_PROFILES[style]) style = 'samand';
+    if (style === carProfileId && engine && engine.profile === ENGINE_PROFILES[style]) return;
+    applyCarProfile(style);
+  }
+
   function init() {
     if (ctx || !AC) return;
     try {
@@ -48,7 +77,7 @@
     musicBus.gain.value = 0.42;
     musicBus.connect(master);
 
-    // engine: two oscillators into a low-pass
+    // engine: two oscillators into a low-pass; profile shapes waveform, pitch and filter
     const eGain = ctx.createGain();
     eGain.gain.value = 0;
     const eFilter = ctx.createBiquadFilter();
@@ -70,7 +99,8 @@
     eGain.connect(master);
     o1.start();
     o2.start();
-    engine = { o1, o2, eGain, eFilter, targetVol: 0, targetFreq: 55, targetCut: 420 };
+    engine = { o1, o2, o2g, eGain, eFilter, targetVol: 0, targetFreq: 55, targetCut: 420, profile: null };
+    applyCarProfile(carProfileId);
 
     // wind / road noise
     try {
@@ -268,19 +298,22 @@
     const now = ctx.currentTime;
     if (now - lastEngineUpdate < 0.05) return;
     lastEngineUpdate = now;
+    const p = engine.profile || ENGINE_PROFILES.samand;
     const sfxOn = G.P.settings.sfx;
-    const targetVol = running && sfxOn ? 0.05 + speedNorm * 0.06 + (nitro ? 0.03 : 0) : 0;
-    const targetFreq = 48 + speedNorm * 128 + (nitro ? 26 : 0);
-    const targetCut = 320 + speedNorm * 1200 + (nitro ? 500 : 0);
+    const on = !!running && sfxOn;
+    const targetVol = on ? p.vol + speedNorm * p.volSpan + (nitro ? 0.025 : 0) : 0;
+    const targetFreq = p.base + speedNorm * p.span + (nitro ? p.nitroHz : 0);
+    const targetCut = p.cut0 + speedNorm * p.cutSpan + (nitro ? p.nitroCut : 0);
     engine.eGain.gain.setTargetAtTime(targetVol, now, 0.08);
     engine.o1.frequency.setTargetAtTime(targetFreq, now, 0.06);
-    engine.o2.frequency.setTargetAtTime(targetFreq * 2.005, now, 0.06);
+    engine.o2.frequency.setTargetAtTime(targetFreq * p.ratio, now, 0.06);
     engine.eFilter.frequency.setTargetAtTime(targetCut, now, 0.09);
     if (wind) {
-      const wv = running && sfxOn ? speedNorm * 0.085 + (nitro ? 0.03 : 0) : 0;
+      const wv = on ? (speedNorm * 0.075 + (nitro ? 0.03 : 0)) * p.wind : 0;
       wind.wGain.gain.setTargetAtTime(wv, now, 0.12);
       wind.bp.frequency.setTargetAtTime(500 + speedNorm * 1500, now, 0.1);
     }
+    engine.targetVol = targetVol; engine.targetFreq = targetFreq; engine.targetCut = targetCut;
   }
 
   function silence() {
@@ -288,6 +321,8 @@
     const now = ctx.currentTime;
     engine.eGain.gain.setTargetAtTime(0, now, 0.05);
     if (wind) wind.wGain.gain.setTargetAtTime(0, now, 0.05);
+    engine.targetVol = 0;
+    if (wind) wind.targetVol = 0;
   }
 
   function setMusicVolume(v) {
@@ -295,8 +330,11 @@
   }
 
   G.Audio = {
-    init, resume, sfx: SFX, update, silence, startMusic, stopMusic, setMusicVolume,
-    get ctx() { return ctx; }
+    init, resume, sfx: SFX, update, silence, setCar, startMusic, stopMusic, setMusicVolume,
+    profiles: ENGINE_PROFILES,
+    get car() { return carProfileId; },
+    get ctx() { return ctx; },
+    get engine() { return engine; }
   };
 
   // attach the electronic-app bridge (optional, harmless elsewhere)

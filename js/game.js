@@ -9,7 +9,30 @@
 
   const KMH = 41.6667;          // world units / s per km/h
   const START_Z = 0;
-  const LANES = [-World.LANE_W * 1.5, -World.LANE_W * 0.5, World.LANE_W * 0.5, World.LANE_W * 1.5];
+  // dynamic lane layout: 4-lane roads keep the classic lanes, 6-lane roads expand symmetrically
+  let LANES = [];
+  let laneFwd = [];
+  let laneOn = [];
+  let laneCenters = [];
+  let forwardLanes = [];
+  let laneCount = 4;
+  let maxRowLanes = 2;
+  function refreshLanes(envId) {
+    const env = Art.envById(envId || S.envId);
+    const n = env.lanes === 6 ? 6 : 4;
+    const lw = World.LANE_W || 450;
+    const half = (n * lw) / 2;
+    laneCount = n;
+    laneCenters = [];
+    for (let i = 0; i < n; i++) laneCenters.push(-half + lw * 0.5 + i * lw);
+    LANES = laneCenters;
+    const mid = n / 2;
+    laneOn = laneCenters.slice(0, mid);
+    laneFwd = laneCenters.slice(mid);
+    const mode = env.trafficMode || 'mixed';
+    forwardLanes = mode === 'oneway' ? laneCenters.slice() : laneFwd.slice();
+    maxRowLanes = n <= 4 ? 2 : 3;
+  }
 
   const S = (G.Game = {
     mode: 'attract',
@@ -27,7 +50,7 @@
     spawnZ: 0, spawnOn: 0, coinZ: 0, hazardZ: 0,
     bump: 0, drift: 0, tilt: 0, draft: false, draftPulse: 0,
     steelUsed: false, coinAcc: 0,
-    shieldT: 0, dblT: 0, jumpT: 0, jumpMax: 0.9, slipT: 0, slipDir: 1,
+    shieldT: 0, dblT: 0, jumpT: 0, jumpMax: 1.55, slipT: 0, slipDir: 1,
     duel: null, rivalDist: 0, duelCar: null,
     wanted: 0, chase: 0, chaseCar: null, heli: 0, chaseMax: 18,
     countdown: 0, overTimer: 0,
@@ -86,6 +109,7 @@
 
   /* ───────────── lifecycle ───────────── */
   function resetRun() {
+    refreshLanes(S.envId);
     S.z = START_Z;
     S.x = World.LANE_W * 0.5;
     S.vx = 0;
@@ -114,10 +138,10 @@
     S.traffic.length = 0;
     S.pickups.length = 0;
     S.hazards.length = 0;
-    S.spawnZ = S.z + 26000;
-    S.spawnOn = S.z + 34000;
-    S.coinZ = S.z + 8000;
-    S.hazardZ = S.z + 17000;
+    S.spawnZ = S.z + 30000;
+    S.spawnOn = S.z + 38000;
+    S.coinZ = S.z + 9500;
+    S.hazardZ = S.z + 23000;
     S.bump = 0;
     S.drift = 0;
     S.tilt = 0;
@@ -152,24 +176,47 @@
     return { w: d.w + 6, len: d.len, h: d.h };
   }
 
+  // لاین‌های مجاز رقیب: در جاده‌های یک‌طرفه همهٔ لاین‌ها، در بقیه لاین‌های هم‌جهت
+  function rivalPool() {
+    return forwardLanes.length ? forwardLanes : laneFwd;
+  }
+  function laneClampX(x) {
+    const pool = rivalPool();
+    return G.clamp(x, pool[0] - 60, pool[pool.length - 1] + 60);
+  }
+  function nearestForwardLane(x) {
+    const pool = rivalPool();
+    let best = pool[0], bd = Infinity;
+    for (const l of pool) { const d = Math.abs(l - x); if (d < bd) { bd = d; best = l; } }
+    return best;
+  }
+
   function setupDuel(rivalId) {
     const rival = Art.rivalById(rivalId);
     const car = Art.carById(rival.car);
     const dims = rivalDims(car.style);
+    const beside = laneFwd[1] != null ? laneFwd[1] : laneFwd[0];
+    const ai = Object.assign({ skill: 0.7, aggression: 0.45, jump: 0.55, nitro: 0.25 }, rival.ai || {});
     const d = {
       id: rival.id, name: rival.name, title: rival.title, carId: rival.car, style: car.style,
       color: rival.color, dist: rival.dist, rivalDist: 0, speed: 0, pace: rival.pace,
+      speedKmh: rival.speedKmh || 0, ai: ai, crush: !!(car.perk && car.perk.id === 'crush'),
       reward: rival.reward, xp: rival.xp, done: false, won: false, settled: false, reason: 'rival',
-      gap: 0, time: 0, bumpCool: 0, laneX: laneFwd[1]
+      gap: 0, time: 0, bumpCool: 0, laneX: beside,
+      // وضعیت رانندگی هوشمند رقیب: واکنش، پرش، نیترو، لغزش و برخوردهای واقعی
+      planT: 0, jumpT: 0, jumpMax: 1.55, jumpCool: 0, slipT: 0, slipDir: 1, crashT: 0, wobble: 0,
+      invuln: 1.0, nitroT: 0, nitroCool: 2.2, nitroRoll: 2.0, msgCool: 0, events: 0, lastEvent: null,
+      aiStats: { laneChanges: 0, jumps: 0, crashes: 0, traffic: 0, barriers: 0, cones: 0, oils: 0, crush: 0, nitros: 0 }
     };
     S.duel = d;
     S.rivalDist = 0;
     // line up beside the player, in the other forward lane, so the start is a real race
     const c = {
-      x: laneFwd[1], baseX: laneFwd[1], z: S.z + 140,
+      x: beside, baseX: beside, z: S.z + 140,
       w: dims.w, h: dims.h, len: dims.len,
       style: car.style, color: rival.color, dir: 1, speed: 0, weave: 0, phase: 0, weaveAmp: 0,
-      passed: true, hit: false, police: false, rival: true, rivalId: rival.id
+      passed: true, hit: false, police: false, rival: true, rivalId: rival.id,
+      jumpT: 0, jumpMax: 1.55, spinT: 0, wobble: 0
     };
     S.traffic.push(c);
     S.duelCar = c;
@@ -181,11 +228,22 @@
     S.envId = envId || G.P.env || 'coast';
     World.setEnv(S.envId);
     resetRun();
-    S.speed = 82 * KMH;
+    S.speed = 84 * KMH;
+    S.kmh = 84;
+    S.speedNorm = 84 / 240;
     S.invuln = 999;
     S.damage = 0;
     S.attractT = 0;
     S.attractNext = 0;
+    // نمای پس‌زمینه: پرواز سینمایی دوربین روی ترافیک زنده؛ نه ماشین بازیکن، نه سکه و مانع
+    S.pickups.length = 0;
+    S.hazards.length = 0;
+    S.coinZ = S.z + 9999999;
+    S.hazardZ = S.z + 9999999;
+    S.spawnZ = S.z + 7000;
+    S.spawnOn = S.z + 10000;
+    for (let i = 0; i < 8; i++) { spawnForwardGroup(); spawnOncomingGroup(); }
+    updateSpawn(true);
     G.P.env = S.envId;
   }
 
@@ -203,10 +261,12 @@
     S.started = true;
     S.paused = false;
     S.invuln = 1.6;
-    // seed the road
-    for (let i = 0; i < 4; i++) {
-      S.spawnZ = S.z + 18000 + i * 9000;
-      spawnGroup(true);
+    // seed the road for both directions (opposite lanes are never left empty)
+    S.spawnZ = S.z + 20000;
+    S.spawnOn = S.z + 26000;
+    for (let i = 0; i < 5; i++) {
+      spawnForwardGroup();
+      spawnOncomingGroup();
     }
     if (opts.duel) setupDuel(opts.duel);
     G.Audio.resume();
@@ -406,8 +466,10 @@
       S.time += dt;
     }
 
-    // oncoming lane = risk
-    const inOncoming = S.x < -60 && Math.abs(S.x) < World.ROAD_W * 0.98;
+    // oncoming lane = risk; on a one-way road there is no oncoming danger at all
+    const tmode = trafficMode();
+    const roadHalf = laneCount * (World.LANE_W || 450) / 2;
+    const inOncoming = tmode !== 'oneway' && Math.abs(S.x) < roadHalf * 0.98 && (tmode === 'oncoming' || S.x < -60);
     if (!attract && inOncoming) {
       const dm = (S.speed * dt) / 150;
       S.oncomingMeters += dm;
@@ -441,14 +503,12 @@
   }
 
   /* ───────────── traffic ───────────── */
-  const laneFwd = [World.LANE_W * 0.5, World.LANE_W * 1.5];
-  const laneOn = [-World.LANE_W * 0.5, -World.LANE_W * 1.5];
 
-  function weightedType(allowBike) {
+  function weightedType() {
     const list = Art.TRAFFIC;
     const bias = Art.envById(S.envId).trafficBias || {};
     let total = 0;
-    const w = (t) => t.weight * (bias[t.id] == null ? 1 : bias[t.id]) * (t.id === 'bike' && allowBike === false ? 0 : 1);
+    const w = (t) => t.weight * (bias[t.id] == null ? 1 : bias[t.id]);
     for (const t of list) total += w(t);
     let r = Math.random() * total;
     for (const t of list) { r -= w(t); if (r <= 0) return t; }
@@ -473,58 +533,172 @@
     if (dir > 0) {
       const f = G.rand(type.speed[0], type.speed[1]);
       c.speed = f * 100 * KMH;
-      if (type.id === 'bike') {
-        // bikes are quick, stay in their own lane and only sway a little
-        c.speed = G.rand(95, 130) * KMH;
-        c.weave = G.rand(0.9, 1.7);
-        c.weaveAmp = G.rand(44, 72);
-      } else if (type.id !== 'truck' && type.id !== 'bus' && Math.random() < 0.34) {
+      if (type.id !== 'truck' && type.id !== 'bus' && Math.random() < 0.34) {
         c.lcDelay = G.rand(1.4, 4.6); // some drivers change lane once, a little later
       }
     } else {
       c.speed = -G.rand(58, 92) * KMH;
     }
+    c.cruise = c.speed; // سرعت مطلوب برای رانندگی هوشمند (صف کشیدن و باز نگذاشتن هر دو لاین)
     S.traffic.push(c);
     return c;
   }
 
-  function spawnGroup(initial) {
-    const diff = Art.envById(S.envId).diff || 1;
+  // آیا در این نقطه از همان لاین و جهت، ماشین دیگری در فاصلهٔ ناامن است؟
+  function laneBusy(x, z, dir, span) {
+    for (const o of S.traffic) {
+      if (o.rival || o.dir !== dir) continue;
+      if (Math.abs(o.x - x) > 300) continue;
+      if (Math.abs(o.z - z) < span + ((o.len || 600) - 600) * 0.5) return true;
+    }
+    return false;
+  }
+
+  // شمارهٔ لاین از روی مختصات افقی؛ برای شمردن لاین‌های بستهٔ هر ردیف
+  function laneOfX(x) {
+    let best = -1, bd = 460;
+    for (let i = 0; i < laneCenters.length; i++) {
+      const d = Math.abs(x - laneCenters[i]);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+  function rowLaneMask(z, radius) {
+    let mask = 0;
+    for (const c of S.traffic) {
+      if (c.rival) continue;
+      if (Math.abs(c.z - z) > radius) continue;
+      const li = laneOfX(c.x);
+      if (li >= 0) mask |= (1 << li);
+    }
+    return mask;
+  }
+  function popcount(m) { let n = 0; while (m) { m &= m - 1; n++; } return n; }
+
+  // در هر برش از جاده حداکثر چند لاین بسته می‌شود تا همیشه لاین فرار باز بماند (۳ از ۴ یا ۴ از ۶)
+  const ROW_RADIUS = 2500;
+  function rowHasRoom(z) {
+    return popcount(rowLaneMask(z, ROW_RADIUS)) < maxRowLanes;
+  }
+  function spawnCar(x, z, dir, type, minLaneGap) {
+    if (!rowHasRoom(z)) return false;
+    if (laneBusy(x, z, dir, minLaneGap)) return false;
+    addTraffic(x, z, type, dir);
+    return true;
+  }
+
+  // تولید ماشین‌های هم‌جهت؛ در جاده‌های یک‌طرفه همهٔ لاین‌ها هم‌جهت‌اند و تراکم هر جاده فرق دارد
+  function spawnForwardGroup() {
+    const env = Art.envById(S.envId);
+    const mode = env.trafficMode || 'mixed';
+    if (mode === 'oncoming') return;
+    const diff = env.diff || 1;
     const ramp = Math.min(1, S.distance / 3500);
-    const density = (0.46 + diff * 0.3 + ramp * 0.34);
     const baseZ = S.spawnZ;
-
-    // forward lanes: 1-2 cars, never both lanes too close (keep an escape)
-    const fwdCount = Math.random() < 0.46 + density * 0.32 ? 2 : 1;
-    const lanes = fwdCount === 2 ? [0, 1] : [Math.random() < 0.5 ? 0 : 1];
-    for (const li of lanes) {
-      if (Math.random() > 0.86) continue;
-      const type = weightedType(true);
-      const x = laneFwd[li] + G.rand(-34, 34);
-      addTraffic(x, baseZ + G.rand(-700, 700), type, 1);
+    const one = mode === 'oneway';
+    const pool = one ? forwardLanes : laneFwd;
+    let head;
+    if (one) {
+      head = (env.trafficHead || (laneCount > 4 ? 9800 : 9600)) - diff * 400 - ramp * 1200;
+    } else {
+      head = 10600 - diff * 450 - ramp * 1900;
     }
-
-    // oncoming traffic never uses bikes
-    const onChance = 0.28 + diff * 0.24;
-    if (Math.random() < onChance) {
-      const count = Math.random() < 0.28 ? 2 : 1;
-      for (let i = 0; i < count; i++) {
-        const type = weightedType(false);
-        const x = laneOn[i === 0 ? 0 : 1] + G.rand(-34, 34);
-        addTraffic(x, baseZ + G.rand(-900, 900), type, -1);
-      }
+    const minGap = one ? 5200 : 7000;
+    const gap = Math.max(minGap, head * G.rand(0.82, 1.2));
+    let want;
+    if (one) {
+      const twoChance = env.trafficTwo != null ? env.trafficTwo : 0.58;
+      const threeChance = pool.length > 4 ? 0.16 + ramp * 0.08 : 0;
+      want = 1 + (Math.random() < twoChance ? 1 : 0) + (Math.random() < threeChance ? 1 : 0);
+    } else {
+      want = Math.random() < 0.22 + ramp * 0.08 ? 2 : 1;
     }
-
-    const gapBase = 15200 - diff * 2400 - ramp * 4000;
-    S.spawnZ += Math.max(5000, gapBase + G.rand(-2200, 3400));
+    want = Math.min(want, pool.length);
+    // انتخاب لاین‌های متمایز و تصادفی از لاین‌های مجاز
+    const order = pool.map((v, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = order[i]; order[i] = order[j]; order[j] = t;
+    }
+    for (let i = 0; i < want; i++) {
+      if (Math.random() < 0.04) continue;
+      const type = weightedType();
+      const x = pool[order[i]] + G.rand(-28, 28);
+      // ماشین‌های بعدی ردیف کمی عقب‌تر می‌آیند تا کنار هم قفل نشوند و راه فرار بماند
+      const z = baseZ + G.rand(-280, 280) + (i === 0 ? 0 : G.rand(1900, 3400) * i);
+      spawnCar(x, z, 1, type, Math.max(3000, type.len + 1900));
+    }
+    S.spawnZ = baseZ + gap;
     if (S.spawnZ < S.z + 22000) S.spawnZ = S.z + 22000;
   }
 
-  // a forward driver checks the other forward lane and starts one smooth lane change
+  // تولید ماشین‌های روبه‌رو؛ در جاده‌های دوطرفه در لاین‌های مخالف و در اتوبان در هر چهار لاین
+  function spawnOncomingGroup() {
+    const env = Art.envById(S.envId);
+    const mode = env.trafficMode || 'mixed';
+    if (mode === 'oneway') return;
+    const diff = env.diff || 1;
+    const ramp = Math.min(1, S.distance / 3500);
+    const baseZ = S.spawnOn;
+    let head, minGap;
+    if (mode === 'oncoming') {
+      // اتوبان: فاصلهٔ بیشتری بین ردیف‌ها هست تا با سرعت بالا فرصت مانور بماند
+      head = (env.trafficOnHead || 7200) - ramp * 400;
+      minGap = env.trafficOnGap || 5200;
+    } else {
+      head = (env.oncomingHead || 10600) - diff * 420 - ramp * 1800;
+      minGap = 7200;
+    }
+    const gap = Math.max(minGap, head * G.rand(0.84, 1.22));
+
+    if (mode === 'oncoming') {
+      // اتوبان شبانه: همهٔ ماشین‌ها (در هر چهار لاین) روبه‌رو می‌آیند؛
+      // هر ردیف یکی از دو نیمهٔ جاده شروع می‌کند تا لاین‌های ما و مخالف هر دو پر باشند
+      const two = Math.random() < (env.trafficOnTwo != null ? env.trafficOnTwo : 0.34) + ramp * 0.05;
+      const sideFirst = Math.random() < 0.5 ? 0 : 1;
+      const sides = two ? [sideFirst, 1 - sideFirst] : [sideFirst];
+      for (let i = 0; i < sides.length; i++) {
+        if (Math.random() < 0.04) continue;
+        const pool = sides[i] === 0 ? laneOn : laneFwd;
+        const z = baseZ + G.rand(-240, 240) + (i === 1 ? G.rand(2600, 3800) : 0);
+        const type = weightedType();
+        const first = Math.random() < 0.5 ? 0 : 1;
+        // اگر لاین اول پر بود، همان ردیف در لاین دیگر همان سمت امتحان می‌شود تا دو لاین متعادل بمانند
+        for (const li of [first, 1 - first]) {
+          if (spawnCar(pool[li] + G.rand(-28, 28), z, -1, type, 4200)) break;
+        }
+      }
+    } else {
+      // دوطرفه: فقط لاین‌های مخالف؛ گاهی دو ماشین با فاصلهٔ طولی
+      const two = Math.random() < 0.20 + ramp * 0.10;
+      const order = Math.random() < 0.5 ? [0, 1] : [1, 0];
+      const lanes = two ? order : [order[Math.random() < 0.5 ? 0 : 1]];
+      for (let i = 0; i < lanes.length; i++) {
+        if (Math.random() < 0.04) continue;
+        const x = laneOn[lanes[i]] + G.rand(-28, 28);
+        const z = baseZ + G.rand(-260, 260) + (i === 1 ? G.rand(3000, 4600) : 0);
+        spawnCar(x, z, -1, weightedType(), 4200);
+      }
+    }
+    S.spawnOn = baseZ + gap;
+    if (S.spawnOn < S.z + 22000) S.spawnOn = S.z + 22000;
+  }
+
+  // a forward driver checks the neighbouring forward lane and starts one smooth lane change
   function startLaneChange(c) {
     if (c.rival || c.police || c.lcTo != null || c.dir <= 0) { c.lcDelay = null; return; }
+    const pool = forwardLanes.length ? forwardLanes : laneFwd;
     const cur = c.baseX != null ? c.baseX : c.x;
-    const target = Math.abs(cur - laneFwd[0]) < Math.abs(cur - laneFwd[1]) ? laneFwd[1] : laneFwd[0];
+    let idx = 0, bd = Infinity;
+    for (let i = 0; i < pool.length; i++) {
+      const d = Math.abs(pool[i] - cur);
+      if (d < bd) { bd = d; idx = i; }
+    }
+    const cands = [];
+    if (idx > 0) cands.push(pool[idx - 1]);
+    if (idx < pool.length - 1) cands.push(pool[idx + 1]);
+    if (!cands.length) { c.lcDelay = null; return; }
+    const target = cands[Math.floor(Math.random() * cands.length)];
     for (const o of S.traffic) {
       if (o === c || o.dir <= 0) continue;
       if (Math.abs(o.x - target) > 300) continue;
@@ -544,6 +718,29 @@
       const c = arr[i];
       if (c.rival) continue; // rival pacing is fully driven by updateDuel()
       if (c.police) continue; // police car is driven by updateChase (position, speed, ram, cleanup)
+      if (c.spinT > 0) c.spinT = Math.max(0, c.spinT - dt);
+      if (c.wobble > 0) c.wobble = Math.max(0, c.wobble - dt * 1.6);
+      // رانندگی هوشمند: هر ماشین پشت ماشین جلویی در همان لاین صف می‌کشد و در لاین بغلی دقیقاً کنارش قفل نمی‌شود
+      // (برای هر دو جهت) تا لاین‌ها هم‌زمان بسته نشوند و بازیکن همیشه راه عبور داشته باشد
+      if (!c.hit && c.cruise) {
+        const dirSign = c.dir > 0 ? 1 : -1;
+        // ماشین‌های روبه‌رو فاصلهٔ طولی بیشتری با هم‌جهت‌های لاین بغلی نگه می‌دارند (سرعت نسبی بالاست)
+        const sameSpan = dirSign < 0 ? 8500 : 5600;
+        const sideSpan = dirSign < 0 ? 9000 : 4600;
+        let mag = Math.abs(c.cruise);
+        for (const o of arr) {
+          if (o === c || o.dir !== c.dir || o.rival) continue;
+          const ahead = (o.z - c.z) * dirSign;
+          if (ahead <= 0) continue;
+          const dx = Math.abs(o.x - c.x);
+          if (dx <= 300) {
+            if (ahead < sameSpan) mag = Math.min(mag, Math.max(0, Math.abs(o.speed) * 0.97));
+          } else if (dx < 700) {
+            if (ahead < sideSpan) mag = Math.min(mag, Math.max(28 * KMH, Math.abs(o.speed) - 50));
+          }
+        }
+        c.speed = G.damp(c.speed, mag * dirSign, 1.4, dt);
+      }
       const czPrev = c.z;
       c.z += c.speed * dt;
       if (c.lcTo != null) {
@@ -556,9 +753,6 @@
       } else if (c.lcDelay != null) {
         c.lcDelay -= dt;
         if (c.lcDelay <= 0) startLaneChange(c);
-      } else if (c.weave) {
-        // motorbikes stay inside their own lane and sway gently (never snap into another lane)
-        c.x = c.baseX + Math.sin(S.time * c.weave + c.phase) * c.weaveAmp;
       }
       if (c.hit) {
         c.z -= 300 * dt;
@@ -573,7 +767,7 @@
       const dx = Math.abs(c.x - S.x);
       const czLo = Math.min(czPrev, c.z), czHi = Math.max(czPrev, c.z);
       const gapZ = czLo > pzHi ? czLo - pzHi : (pzLo > czHi ? pzLo - czHi : 0);
-      if (S.invuln <= 0 && !c.hit && S.jumpT <= 0 && gapZ < (c.len / 2 + 300) * 0.8 && dx < (c.w / 2 + 132) * 0.86) {
+      if (S.shieldT <= 0 && S.invuln <= 0 && !c.hit && S.jumpT <= 0 && gapZ < (c.len / 2 + 300) * 0.8 && dx < (c.w / 2 + 132) * 0.86) {
         collide(c);
       }
       // pass detection
@@ -594,22 +788,28 @@
     S.score += Math.round(pts) * (S.dblT > 0 ? 2 : 1);
   }
 
+  // حالت روح کوتاه پس از هر تصادف واقعی (۲ ثانیه) تا بازی منصفانه‌تر باشد
+  function grantCrashGhost() {
+    S.shieldT = Math.max(S.shieldT, 2);
+  }
+
   function collide(c) {
+    if (S.shieldT > 0) return; // حالت روح: هیچ برخوردی ثبت نمی‌شود
     c.hit = true;
     c.hitT = 0.6;
-    // closing speed in km/h: an oncoming or high-speed crash is deadly, a low-speed nudge barely hurts
+    c.spinT = 0.85;
+    c.wobble = 1;
+    // closing speed in km/h: an oncoming or high-speed crash hurts more, a low-speed nudge barely dents
     const relKmh = Math.abs(S.speed - c.speed) / KMH;
     const oncoming = c.dir < 0;
-    let dmg = G.clamp(0.12 + (relKmh / 110) * 0.72, 0.14, oncoming ? 1.02 : 0.86) * armorFactor;
-    let shielded = false;
-    if (S.shieldT > 0) { shielded = true; dmg = 0; }
+    let dmg = G.clamp(0.07 + (relKmh / 145) * 0.56, 0.09, oncoming ? 0.82 : 0.66) * armorFactor;
     const steel = perkId === 'steel' && !S.steelUsed;
     if (steel) { S.steelUsed = true; dmg *= 0.5; }
     S.damage = Math.min(1, S.damage + dmg);
-    S.invuln = 1.7;
-    S.speed *= perkId === 'crush' ? 0.52 : 0.42;
-    S.slowmo = 0.32;
-    S.bump = 14;
+    S.invuln = 1.2;
+    S.speed *= perkId === 'crush' ? 0.68 : 0.60;
+    S.slowmo = 0.2;
+    S.bump = 13;
     S.slipT = 0;
     S.combo = 0;
     S.mult = 1;
@@ -620,14 +820,11 @@
     G.Audio.sfx.hit();
     G.haptic('heavy');
     G.emit('crash', { damage: S.damage });
-    let note;
-    if (shielded) note = 'سپر فعال! بدون آسیب';
-    else {
-      note = (oncoming || dmg >= 0.42 ? 'تصادف شدید! ' : dmg >= 0.2 ? 'تصادف! ' : 'ضربهٔ جزئی ') + '−' + Math.round(dmg * 100) + '٪ سلامت';
-      if (steel) note = 'ورق فولادی! ' + note;
-    }
-    G.emit('float', { text: note, kind: shielded ? 'cyan' : 'red' });
-    if (S.damage >= 1) finish(true);
+    if (S.damage >= 1) { finish(true); return; }
+    grantCrashGhost();
+    let note = (oncoming || dmg >= 0.34 ? 'تصادف شدید! ' : dmg >= 0.16 ? 'تصادف! ' : 'ضربهٔ جزئی ') + '−' + Math.round(dmg * 100) + '٪ سلامت؛ ۲ ثانیه روح';
+    if (steel) note = 'ورق فولادی! ' + note;
+    G.emit('float', { text: note, kind: 'red' });
   }
 
   function bumpCombo() {
@@ -663,13 +860,46 @@
     G.Missions.add('overtake', 1);
   }
 
-  function updateSpawn() {
-    const ahead = S.z + 150000;
+  function trafficMode() {
+    return Art.envById(S.envId).trafficMode || 'mixed';
+  }
+
+  function updateSpawn(attractOnly) {
+    const env = Art.envById(S.envId);
+    const mode = env.trafficMode || 'mixed';
+    // اتوبان افق تولید بیشتری دارد تا جادهٔ پر سرعت خالی به نظر نرسد
+    const ahead = S.z + (mode === 'oncoming' ? 162000 : 140000);
+    // سقف هر جهت جداست تا با پر شدن یک طرف، طرف دیگر گرسنه نماند
+    let fwdCap, onCap;
+    if (mode === 'oncoming') { fwdCap = 0; onCap = env.trafficCap || 25; }
+    else if (mode === 'oneway') {
+      fwdCap = env.trafficCap || (laneCount > 4 ? 30 : 28);
+      onCap = 0;
+    } else {
+      fwdCap = env.trafficCap || 15;
+      onCap = env.trafficCapOn || 11;
+    }
     let guard = 0;
-    while (S.spawnZ < ahead && S.traffic.length < 30 && guard++ < 4) spawnGroup();
-    // pickups
-    while (S.coinZ < S.z + 90000) spawnCoins();
-    while (S.hazardZ < S.z + 70000) spawnHazard();
+    while (guard++ < 24) {
+      let fwdN = 0, onN = 0;
+      for (const c of S.traffic) {
+        if (c.rival) continue;
+        if (c.dir > 0) fwdN++; else onN++;
+      }
+      let did = false;
+      if (fwdN < fwdCap && S.spawnZ < ahead) { spawnForwardGroup(); did = true; }
+      if (onCap > 0 && onN < onCap && S.spawnOn < ahead) { spawnOncomingGroup(); did = true; }
+      if (!did) break;
+    }
+    // اگر سقف اجازهٔ تولید نداد، زمان‌بندی خیلی عقب نیفتد تا ماشین ناگهانی جلوی بازیکن ظاهر نشود
+    const minSched = S.z + 65000;
+    if (S.spawnZ < minSched) S.spawnZ = minSched;
+    if (S.spawnOn < minSched) S.spawnOn = minSched;
+    if (attractOnly) return;
+    // pickups: fewer, farther apart so the road stays readable
+    while (S.coinZ < S.z + 70000) spawnCoins();
+    let hguard = 0;
+    while (S.hazardZ < S.z + 55000 && hguard++ < 6) spawnHazard();
   }
 
   function pushHazard(type, x, z) {
@@ -681,71 +911,67 @@
   }
 
   function spawnCoins() {
-    const lane = Math.random() < 0.5 ? laneFwd[0] : laneFwd[1];
-    const other = lane === laneFwd[0] ? laneFwd[1] : laneFwd[0];
+    const pool = forwardLanes.length ? forwardLanes : laneFwd;
+    const lane = pool[Math.floor(Math.random() * pool.length)];
+    const others = pool.filter((v) => v !== lane);
+    const other = others.length ? others[Math.floor(Math.random() * others.length)] : lane;
     const n = G.randInt(4, 7);
     const startZ = S.coinZ;
     // a nitro boost pad just before the coin line when the roll allows it
-    const hasPad = Math.random() < 0.22;
+    const hasPad = Math.random() < 0.18;
     if (hasPad) pushPickup('boost', lane, startZ - 620);
     for (let i = 0; i < n; i++) {
-      pushPickup('coin', lane + G.rand(-28, 28), startZ + i * 700);
+      pushPickup('coin', lane + G.rand(-28, 28), startZ + i * 760);
     }
-    // special pickup in one of the forward lanes
-    if (Math.random() < 0.42) {
+    // special pickup in one of the forward lanes (rare enough to stay special)
+    if (Math.random() < 0.3) {
       const roll = Math.random();
-      const type = roll < 0.22 ? 'repair' : roll < 0.44 ? 'nitro' : roll < 0.64 ? 'shield' : roll < 0.86 ? 'x2' : 'boost';
+      const type = roll < 0.18 ? 'repair' : roll < 0.38 ? 'nitro' : roll < 0.60 ? 'shield' : roll < 0.84 ? 'x2' : 'boost';
       const px = type === 'boost' ? (hasPad ? other : lane) : (Math.random() < 0.55 ? other : lane);
-      const pz = startZ + (type === 'boost' ? G.rand(400, 1600) : G.rand(300, 3200));
+      const pz = startZ + (type === 'boost' ? G.rand(400, 1600) : G.rand(300, 3400));
       pushPickup(type, px, pz);
     }
-    S.coinZ += G.rand(8500, 15000);
+    S.coinZ += G.rand(14000, 24000);
   }
 
   function spawnHazard() {
     const diff = Art.envById(S.envId).diff || 1;
     const z0 = S.hazardZ;
-    const lane = Math.random() < 0.5 ? laneFwd[0] : laneFwd[1];
-    const other = lane === laneFwd[0] ? laneFwd[1] : laneFwd[0];
+    const pool = forwardLanes.length ? forwardLanes : laneFwd;
+    let lane = pool[Math.floor(Math.random() * pool.length)];
+    const others = pool.filter((v) => v !== lane);
+    let other = others.length ? others[Math.floor(Math.random() * others.length)] : lane;
+    // محاسبهٔ هوشمندانه: مانع را در لاینی بگذار که ماشین نزدیکش نیست تا ترکیب مانع و ترافیک راه را نبندد
+    const nearTraffic = (lx) => S.traffic.some((c) => !c.rival && Math.abs(c.x - lx) < 300 && Math.abs(c.z - z0) < 2300);
+    if (nearTraffic(lane)) {
+      if (!nearTraffic(other)) { const t = lane; lane = other; other = t; }
+      else { S.hazardZ += 2600; return; } // هر دو لاین شلوغ است؛ کمی جلوتر امتحان کن
+    }
+    // مانع فقط جایی گذاشته می‌شود که با ترافیک همان حوالی، هر چهار لاین هم‌زمان بسته نشوند
+    if (popcount(rowLaneMask(z0, 2300)) > 2) { S.hazardZ += 2600; return; }
     const r = Math.random();
     if (r < 0.34) {
-      // cone strip in one lane
-      const n = G.randInt(2, 4);
-      for (let i = 0; i < n; i++) pushHazard('cone', lane + (i - (n - 1) / 2) * 122, z0 + i * 300);
-    } else if (r < 0.58) {
-      // road-works barrier with two warning cones on the approach
-      pushHazard('barrier', lane, z0);
-      pushHazard('cone', lane + 150, z0 - 560);
-      pushHazard('cone', lane - 150, z0 - 920);
-    } else if (r < 0.75) {
-      // oil slick, marked by cones on both sides
-      pushHazard('oil', lane, z0);
-      pushHazard('cone', lane - 165, z0 - 760);
-      pushHazard('cone', lane + 165, z0 - 760);
-    } else if (r < 0.92) {
       // jump ramp: airtime clears whatever comes next
       pushHazard('ramp', lane, z0);
     } else {
-      // construction zone: one lane walled off, the other narrowed by cones
-      pushHazard('barrier', lane, z0);
-      pushHazard('cone', other - 115, z0 - 720);
-      pushHazard('cone', other + 115, z0 + 140);
-      pushHazard('cone', other - 105, z0 + 880);
-      if (diff > 1.2) pushHazard('oil', other, z0 + 2100);
+      // فقط چند مخروط کم‌تعداد در یک لاین؛ چاله و راه‌بند حذف شده‌اند تا جاده آرام‌تر و منصفانه‌تر باشد
+      const n = Math.random() < 0.6 ? 1 : 2;
+      for (let i = 0; i < n; i++) pushHazard('cone', lane + (i - (n - 1) / 2) * 170, z0 + i * 390);
     }
-    S.hazardZ += Math.max(9000, G.rand(15000, 27000) - diff * 1400);
+    S.hazardZ += Math.max(13000, G.rand(19500, 33000) - diff * 1000);
   }
 
   function updatePickups(dt) {
+    if (S.mode !== 'play') return;
     const arr = S.pickups;
     for (let i = arr.length - 1; i >= 0; i--) {
       const k = arr[i];
       if (k.z < S.z - 2500) { arr.splice(i, 1); continue; }
       if (k.taken) { arr.splice(i, 1); continue; }
       const type = k.type || 'coin';
-      const magnet = perkId === 'magnet' ? 245 : 190;
-      const reachX = type === 'coin' ? magnet : type === 'boost' ? 275 : 220;
-      const reachZ = type === 'boost' ? 520 : 420;
+      const magnet = perkId === 'magnet' ? 285 : 215;
+      const reachX = type === 'coin' ? magnet : type === 'boost' ? 330 : 255;
+      const reachZ = type === 'boost' ? 620 : 470;
       if (type === 'boost' && S.jumpT > 0) continue;
       if (Math.abs(k.z - S.z) < reachZ && Math.abs(k.x - S.x) < reachX) {
         k.taken = true;
@@ -768,18 +994,25 @@
           S.damage = Math.max(0, S.damage - 0.28);
           G.Audio.sfx.pickup();
           World.flashGood();
+          World.burst('coin');
           G.haptic('medium');
           G.emit('float', { text: 'تعمیر شد؛ سلامت بیشتر', kind: 'mint' });
         } else if (type === 'shield') {
-          S.shieldT = 9;
+          S.shieldT = 10;
           G.Audio.sfx.pickup();
+          World.flashGood();
+          World.burst('coin');
           G.haptic('medium');
-          G.emit('float', { text: 'سپر ۹ ثانیه‌ای فعال شد', kind: 'cyan' });
+          G.emit('float', { text: 'حالت روح! ۱۰ ثانیه', kind: 'cyan' });
+          G.emit('banner', { text: 'حالت روح فعال شد — از ماشین‌ها و موانع رد شو', kind: 'cyan', ms: 2100 });
         } else if (type === 'x2') {
           S.dblT = 10;
           G.Audio.sfx.pickup();
+          World.flashGood();
+          World.burst('coin');
           G.haptic('medium');
           G.emit('float', { text: '۲ برابر! امتیاز و سکه تا ۱۰ ثانیه', kind: 'amber' });
+          G.emit('banner', { text: 'کارت ۲ برابر فعال شد — بزن به دل جاده', kind: 'amber', ms: 1900 });
         } else if (type === 'boost') {
           const cap = maxKmh * KMH * 1.12;
           S.speed = Math.min(cap, Math.max(S.speed + 16 * KMH, S.speed * 1.04));
@@ -792,6 +1025,8 @@
         } else {
           S.nitro = Math.min(1, S.nitro + 0.6);
           G.Audio.sfx.pickup();
+          World.flashGood();
+          World.burst('coin');
           G.emit('float', { text: 'نیترو پر شد', kind: 'cyan' });
         }
       }
@@ -812,7 +1047,7 @@
       if (S.mode !== 'play') continue;
 
       if (type === 'ramp') {
-        if (Math.abs(h.z - S.z) < 470 && Math.abs(h.x - S.x) < 215 && S.jumpT <= 0) {
+        if (Math.abs(h.z - S.z) < 560 && Math.abs(h.x - S.x) < 285 && S.jumpT <= 0) {
           h.hit = true; h.hitT = 4;
           S.jumpT = S.jumpMax;
           S.invuln = Math.max(S.invuln, 0.25);
@@ -822,78 +1057,31 @@
           G.Audio.sfx.pickup();
           G.Audio.sfx.nitro();
           G.haptic('medium');
-          G.emit('float', { text: 'پرش! +' + bonus, kind: 'amber' });
+          G.emit('float', { text: 'پرش بلند! +' + bonus, kind: 'amber' });
           G.emit('bump', 'score');
         }
         continue;
       }
       if (S.jumpT > 0) continue; // airborne: clears ground hazards
+      if (S.shieldT > 0) continue; // حالت روح: از همهٔ خطرهای زمینی رد می‌شوی
 
-      if (type === 'oil') {
-        if (Math.abs(h.z - S.z) < 420 && Math.abs(h.x - S.x) < 195 && S.speed > 30 * KMH) {
-          h.hit = true; h.hitT = 2.2;
-          S.slipT = 1.25;
-          S.slipDir = Math.random() < 0.5 ? -1 : 1;
-          S.speed *= 0.97;
-          S.bump = 6;
-          G.Audio.sfx.near();
-          G.haptic('light');
-          G.emit('float', { text: 'روغن! فرمان سُر می‌خورد', kind: 'amber' });
-        }
-        continue;
-      }
-
-      if (type === 'barrier') {
-        if (Math.abs(h.z - S.z) < 400 && Math.abs(h.x - S.x) < 245) {
-          h.hit = true; h.hitT = 0.9;
-          S.bump = 14;
-          World.impact(0.9);
-          World.burst('spark');
-          G.Audio.sfx.hit();
-          G.haptic('heavy');
-          if (perkId === 'crush') {
-            S.speed *= 0.74;
-            scoreAdd(70);
-            G.emit('float', { text: 'راه‌بند پودر شد! +۷۰', kind: 'amber' });
-          } else {
-            let dmg = 0.22 * armorFactor;
-            let shielded = false;
-            if (S.shieldT > 0) { shielded = true; dmg = 0; }
-            if (perkId === 'shield') dmg *= 0.6;
-            S.damage = Math.min(1, S.damage + dmg);
-            S.speed *= shielded ? 0.7 : 0.48;
-            if (!shielded) S.slowmo = 0.2;
-            S.invuln = Math.max(S.invuln, 0.9);
-            S.slipT = 0;
-            S.combo = 0; S.mult = 1; S.comboTimer = 0;
-            S.wanted = Math.max(0, S.wanted - 15);
-            G.emit('crash', { damage: S.damage });
-            G.emit('float', { text: shielded ? 'سپر فعال! راه‌بند را رد کردی' : 'برخورد با راه‌بند! −' + Math.round(dmg * 100) + '٪', kind: shielded ? 'cyan' : 'red' });
-            if (S.damage >= 1) finish(true);
-          }
-        }
-        continue;
-      }
-
-      // cone
+      // cone (تنها مانع زمینی باقی‌مانده؛ چاله و راه‌بند حذف شده‌اند)
       if (Math.abs(h.z - S.z) < 380 && Math.abs(h.x - S.x) < 170) {
         h.hit = true; h.hitT = 0.4;
-        S.bump = 8;
-        World.impact(0.5);
+        S.bump = 7;
+        World.impact(0.45);
         G.Audio.sfx.hit();
         if (perkId === 'crush') {
-          S.speed *= 0.95;
+          S.speed *= 0.97;
           scoreAdd(15);
           G.emit('float', { text: 'له شد! +۱۵', kind: 'amber' });
         } else {
-          S.speed *= 0.86;
-          let hd = 0.045 * armorFactor;
-          const shielded = S.shieldT > 0;
-          if (shielded) hd = 0;
+          S.speed *= 0.91;
+          let hd = 0.028 * armorFactor;
           if (perkId === 'shield') hd *= 0.6;
           S.damage = Math.min(1, S.damage + hd);
           G.haptic('light');
-          G.emit('float', { text: shielded ? 'سپر فعال!' : 'مخزن! −' + Math.round(hd * 100) + '٪', kind: shielded ? 'cyan' : 'red' });
+          G.emit('float', { text: 'مخروط! −' + Math.round(hd * 100) + '٪', kind: 'red' });
           if (S.damage >= 1) finish(true);
         }
       }
@@ -964,17 +1152,15 @@
         // ram the player's rear corner when close enough
         const dx = Math.abs(pc.x - S.x);
         const gap = S.z - pc.z;
-        if (pc.ramCool <= 0 && S.jumpT <= 0 && S.invuln <= 0 && gap > -180 && gap < (pc.len / 2 + 300) * 0.86 && dx < (pc.w / 2 + 132) * 0.9) {
+        if (pc.ramCool <= 0 && S.shieldT <= 0 && S.jumpT <= 0 && S.invuln <= 0 && gap > -180 && gap < (pc.len / 2 + 300) * 0.86 && dx < (pc.w / 2 + 132) * 0.9) {
           pc.ramCool = 2.6;
           pc.speed = S.speed * 0.9;
           pc.z = Math.min(pc.z, S.z - pc.len * 0.55);
-          let dmg = 0.16 * armorFactor;
-          let shielded = false;
-          if (S.shieldT > 0) { shielded = true; dmg = 0; }
+          let dmg = 0.10 * armorFactor;
           if (perkId === 'shield') dmg *= 0.6;
           S.damage = Math.min(1, S.damage + dmg);
-          S.speed *= shielded ? 0.94 : 0.88;
-          S.bump = 14;
+          S.speed *= 0.93;
+          S.bump = 13;
           S.slipT = 0;
           S.combo = 0; S.mult = 1; S.comboTimer = 0;
           S.invuln = Math.max(S.invuln, 0.9);
@@ -983,8 +1169,9 @@
           G.Audio.sfx.hit();
           G.haptic('heavy');
           G.emit('crash', { damage: S.damage });
-          G.emit('float', { text: shielded ? 'سپر فعال! ضربهٔ پلیس مهار شد' : 'ضربهٔ پلیس! −' + Math.round(dmg * 100) + '٪', kind: shielded ? 'cyan' : 'red' });
-          if (S.damage >= 1) finish(true);
+          if (S.damage >= 1) { finish(true); return; }
+          grantCrashGhost();
+          G.emit('float', { text: 'ضربهٔ پلیس! −' + Math.round(dmg * 100) + '٪؛ ۲ ثانیه روح', kind: 'red' });
         }
       }
       if (S.mode === 'play' && S.chase <= 0) {
@@ -1005,81 +1192,277 @@
     }
   }
 
+  function rivalBump(c, d) {
+    if (S.shieldT > 0) { d.bumpCool = 0.6; return; }
+    const away = S.x <= c.x ? -1 : 1; // push the player away from the rival
+    const edge = World.ROAD_W * 1.22;
+    S.x = G.clamp(S.x + away * 46, -edge, edge);
+    S.targetX = G.clamp(S.targetX + away * 190, -edge, edge);
+    S.vx += away * 520;
+    c.x = laneClampX(c.x - away * 34);
+    d.laneX = nearestForwardLane(c.x);
+    c.wobble = Math.max(c.wobble || 0, 0.7);
+    S.bump = 9;
+    World.impact(0.55);
+    World.burst('spark');
+    if (S.invuln > 0) { d.bumpCool = 0.55; return; }
+    let dmg = 0.045 * armorFactor;
+    if (perkId === 'shield') dmg *= 0.6;
+    S.damage = Math.min(1, S.damage + dmg);
+    S.speed *= 0.94;
+    d.bumpCool = 1.6;
+    G.Audio.sfx.hit();
+    G.haptic('medium');
+    if (S.damage >= 1) { finish(true); return; }
+    grantCrashGhost();
+    G.emit('float', { text: 'برخورد با رقیب! −' + Math.round(dmg * 100) + '٪؛ ۲ ثانیه روح', kind: 'red' });
+  }
+
   /* ───────────── rival duel ───────────── */
-  // clearance ahead of the rival in a lane: forward traffic plus the player's car
+  function rivalEvent(d, type, text, kind) {
+    d.events++;
+    d.lastEvent = { type: type, text: text, t: S.time };
+    if (d.msgCool > 0 || S.mode !== 'play') return;
+    d.msgCool = 2.0;
+    G.emit('float', { text: d.name + ': ' + text, kind: kind || 'amber' });
+  }
+
+  // clearance ahead of the rival in a lane: traffic (both directions) plus the player's car
   function rivalLaneClearance(d, c, lx) {
-    let clear = 12000, spd = 0;
+    let clear = 14000, spd = 0;
     const myZ = c.z;
+    const mySpd = Math.max(30 * KMH, d.speed);
     for (const o of S.traffic) {
-      if (o === c || o.rival || o.police || o.dir <= 0) continue;
+      if (o === c || o.rival || o.police || o.hit) continue;
       if (Math.abs(o.x - lx) > 335) continue;
       const dz = o.z - myZ;
-      if (dz > 60 && dz < clear) { clear = dz; spd = o.speed; }
+      if (dz <= 60 || dz > 16000) continue;
+      if (o.dir > 0) {
+        const closing = mySpd - o.speed;
+        if (closing <= 20) continue; // same speed or faster: it pulls away
+        const eff = dz * (mySpd / Math.max(1, closing));
+        if (eff < clear) { clear = eff; spd = o.speed; }
+      } else {
+        // oncoming traffic closes much faster, so give it extra room
+        const closing = mySpd - o.speed;
+        const eff = dz * (mySpd / Math.max(1, closing)) * 0.55;
+        if (eff < clear) { clear = eff; spd = o.speed; }
+      }
     }
     if (Math.abs(S.x - lx) < 355) {
-      const rel = (d.rivalDist - S.distance) * 150; // rival ahead (+), player behind
-      if (rel < 1500) {
-        const cl = Math.max(0, -rel);
+      const rel = (d.rivalDist - S.distance) * 150; // rival ahead (+), player behind (-)
+      if (rel < 0) {
+        const cl = -rel;
         if (cl < clear) { clear = cl; spd = S.speed; }
       }
     }
     return { clear: clear, spd: spd };
   }
 
-  function rivalBump(c, d) {
-    const away = S.x <= c.x ? -1 : 1; // push the player away from the rival
-    S.x = G.clamp(S.x + away * 46, -World.ROAD_W * 1.22, World.ROAD_W * 1.22);
-    S.targetX = G.clamp(S.targetX + away * 190, -World.ROAD_W * 1.22, World.ROAD_W * 1.22);
-    S.vx += away * 520;
-    c.x = G.clamp(c.x - away * 34, laneFwd[0] - 60, laneFwd[1] + 60);
-    d.laneX = c.x >= S.x ? laneFwd[1] : laneFwd[0];
-    S.bump = 10;
-    World.impact(0.55);
-    World.burst('spark');
-    if (S.invuln > 0) { d.bumpCool = 0.55; return; }
-    let dmg = 0.07 * armorFactor;
-    let shielded = false;
-    if (S.shieldT > 0) { shielded = true; dmg = 0; }
-    if (perkId === 'shield') dmg *= 0.6;
-    S.damage = Math.min(1, S.damage + dmg);
-    S.speed *= shielded ? 0.96 : 0.9;
-    d.bumpCool = 1.6;
-    G.Audio.sfx.hit();
-    G.haptic('medium');
-    G.emit('float', { text: shielded ? 'سپر فعال! برخورد با رقیب' : 'برخورد با رقیب! −' + Math.round(dmg * 100) + '٪', kind: shielded ? 'cyan' : 'red' });
-    if (S.damage >= 1) finish(true);
+  // choose a lane like a real driver: avoid traffic and hazards, chase ramps when daring
+  function rivalLanePlan(d, c) {
+    const pool = rivalPool();
+    const cur = nearestForwardLane(c.x);
+    const look = 5200 + d.ai.skill * 5200;
+    let bestL = d.laneX != null ? nearestForwardLane(d.laneX) : cur;
+    let bestScore = -Infinity, bestClear = { clear: 0, spd: 0 };
+    for (const lx of pool) {
+      const cl = rivalLaneClearance(d, c, lx);
+      let hzPen = 0, rampBonus = 0;
+      for (const h of S.hazards) {
+        if (h.hit) continue;
+        const type = h.type || 'cone';
+        if (Math.abs(h.x - lx) > 270) continue;
+        const dz = h.z - c.z;
+        if (dz < -300 || dz > look) continue;
+        if (type === 'ramp') {
+          if (d.ai.jump >= 0.5 && d.jumpCool <= 0 && d.jumpT <= 0 && d.crashT <= 0 && dz > 80) {
+            rampBonus = Math.max(rampBonus, (1 - dz / look) * (2600 + d.ai.jump * 3600));
+          }
+          continue;
+        }
+        const hRange = 3000 + d.ai.skill * 4200;
+        if (dz > hRange) continue;
+        const urgency = 1 - Math.max(0, dz) / hRange;
+        const base = type === 'barrier' ? 4600 : type === 'oil' ? 3600 : 2800;
+        hzPen += (base + urgency * 5200) * (0.55 + d.ai.skill * 0.45);
+      }
+      const steps = Math.abs(lx - cur) / Math.max(1, World.LANE_W || 450);
+      let score = Math.min(cl.clear, 13000) - hzPen + rampBonus - steps * 650 * (1.15 - d.ai.skill * 0.55);
+      if (lx === cur) score += 1200;
+      if (score > bestScore) { bestScore = score; bestL = lx; bestClear = cl; }
+    }
+    return { lane: bestL, cl: bestClear };
+  }
+
+  function rivalRamp(d, c, dt) {
+    if (d.jumpT > 0) {
+      d.jumpT = Math.max(0, d.jumpT - dt);
+      if (d.jumpT <= 0) c.wobble = Math.max(c.wobble || 0, 0.35);
+      return;
+    }
+    if (d.jumpCool > 0 || d.crashT > 0) return;
+    for (const h of S.hazards) {
+      if (h.hit || (h.type || 'cone') !== 'ramp') continue;
+      const dz = h.z - c.z;
+      if (Math.abs(dz) >= 560 || Math.abs(h.x - c.x) >= 285) continue;
+      const willJump = d.ai.jump >= 0.5 || Math.random() < d.ai.jump;
+      if (willJump) {
+        d.jumpT = d.jumpMax;
+        d.jumpCool = 2.4;
+        d.invuln = Math.max(d.invuln || 0, 0.4);
+        d.aiStats.jumps++;
+        rivalEvent(d, 'jump', 'از رمپ پرید!', 'cyan');
+      } else {
+        d.jumpCool = 1.4;
+      }
+      break;
+    }
+  }
+
+  function rivalTrafficHit(d, c, dt) {
+    if ((d.invuln || 0) > 0 || d.jumpT > 0) return;
+    for (const o of S.traffic) {
+      if (o === c || o.rival || o.police || o.hit) continue;
+      if (Math.abs(o.x - c.x) > (c.w + o.w) * 0.5 * 0.86) continue;
+      const reach = (c.len + o.len) * 0.5 * 0.8 + Math.abs(d.speed - o.speed) * dt * 0.8;
+      if (Math.abs(o.z - c.z) > reach) continue;
+      d.invuln = Math.max(d.invuln || 0, 1.15);
+      d.crashT = Math.max(d.crashT || 0, 1.0);
+      d.speed *= 0.6;
+      d.nitroT = 0;
+      d.slipT = 0;
+      c.spinT = 0.95;
+      c.wobble = 1;
+      d.aiStats.traffic++;
+      d.aiStats.crashes++;
+      o.hit = true; o.hitT = 1.0; o.spinT = 0.85; o.wobble = 1;
+      o.cruise = 0;
+      o.speed *= 0.75;
+      rivalEvent(d, 'traffic', 'به ماشین زد و پیچ خورد!', 'red');
+      break;
+    }
+  }
+
+  function rivalHazardHit(d, c, dt) {
+    if ((d.invuln || 0) > 0 || d.jumpT > 0) return;
+    for (const h of S.hazards) {
+      if (h.hit) continue;
+      const type = h.type || 'cone';
+      if (type === 'ramp') continue;
+      if (Math.abs(h.x - c.x) > (c.w / 2 + 150)) continue;
+      const halfLen = type === 'barrier' ? 230 : type === 'oil' ? 280 : 150;
+      const reach = c.len / 2 + halfLen + Math.abs(d.speed) * dt * 0.75;
+      if (Math.abs(h.z - c.z) > reach) continue;
+      h.hit = true;
+      if (type === 'oil') {
+        h.hitT = 2.2;
+        d.slipT = 1.05;
+        d.slipDir = Math.random() < 0.5 ? -1 : 1;
+        d.wobble = 1;
+        c.wobble = 1;
+        d.invuln = Math.max(d.invuln || 0, 0.6);
+        d.speed *= 0.96;
+        d.aiStats.oils++;
+        rivalEvent(d, 'oil', 'روی روغن لیز خورد!', 'amber');
+      } else if (type === 'barrier') {
+        h.hitT = 0.9;
+        d.crashT = Math.max(d.crashT || 0, 1.0);
+        d.speed *= 0.6;
+        d.nitroT = 0;
+        d.slipT = 0;
+        d.invuln = Math.max(d.invuln || 0, 1.1);
+        c.spinT = 0.95;
+        c.wobble = 1;
+        d.aiStats.barriers++;
+        d.aiStats.crashes++;
+        rivalEvent(d, 'barrier', 'به راه‌بند خورد و پیچ خورد!', 'red');
+      } else {
+        h.hitT = 0.4;
+        d.speed *= 0.9;
+        d.wobble = 0.6;
+        c.wobble = Math.max(c.wobble || 0, 0.6);
+        d.invuln = Math.max(d.invuln || 0, 0.45);
+        d.aiStats.cones++;
+        rivalEvent(d, 'cone', 'مخروط را زد!', 'amber');
+      }
+      break;
+    }
   }
 
   function updateDuel(dt) {
     const d = S.duel;
     if (!d) return;
     const c = S.duelCar;
+    if (c) {
+      if (c.spinT > 0) c.spinT = Math.max(0, c.spinT - dt);
+      if (c.wobble > 0) c.wobble = Math.max(0, c.wobble - dt * 1.7);
+    }
     if (d.done || S.mode !== 'play') {
       if (c && S.mode !== 'over') c.z = S.z + G.clamp((d.rivalDist - S.distance) * 150, -3400, 33000);
+      if (d.jumpT > 0) {
+        d.jumpT = Math.max(0, d.jumpT - dt);
+        if (c) c.jumpT = d.jumpT;
+      }
       return;
     }
     if (d.bumpCool > 0) d.bumpCool = Math.max(0, d.bumpCool - dt);
-    // rival pace follows the current car's top speed so every duel stays close
-    let want = maxKmh * (0.865 + (d.pace - 0.78) * 0.08);
+    if (d.msgCool > 0) d.msgCool = Math.max(0, d.msgCool - dt);
+    if (d.invuln > 0) d.invuln = Math.max(0, d.invuln - dt);
+    if (d.crashT > 0) d.crashT = Math.max(0, d.crashT - dt);
+    if (d.jumpCool > 0) d.jumpCool = Math.max(0, d.jumpCool - dt);
+    if (d.slipT > 0) d.slipT = Math.max(0, d.slipT - dt);
+    if (d.nitroT > 0) d.nitroT = Math.max(0, d.nitroT - dt);
+    if (d.nitroCool > 0) d.nitroCool = Math.max(0, d.nitroCool - dt);
+    d.nitroRoll = (d.nitroRoll == null ? 1.8 : d.nitroRoll) - dt;
+    // سرعت پایهٔ هر رقیب از دادهٔ خودش می‌آید (speedKmh)، نه از سقف سرعت ماشین بازیکن؛
+    // پس با پیکانِ کارخانه‌ای نمی‌توان رقیب‌های قوی را برد و باید ماشین/ارتقا/نیترو داشت
+    const rcar = Art.carById(d.carId);
+    let want = d.speedKmh > 0 ? d.speedKmh : rcar.topKmh * (0.84 + (d.pace - 0.78) * 0.45);
     const gap = d.rivalDist - S.distance;
-    if (gap > 55) want *= 0.95;
-    else if (gap > 25) want *= 0.98;
-    else if (gap < -45) want *= 1.09;
-    else if (gap < -15) want *= 1.04;
-    if (d.rivalDist > d.dist - 150) want *= 1.03;
-    if (c) {
-      // pick the forward lane with the most room ahead; the rival never drives through traffic
-      const l0 = laneFwd[0], l1 = laneFwd[1];
-      const cl0 = rivalLaneClearance(d, c, l0), cl1 = rivalLaneClearance(d, c, l1);
-      const curIs0 = Math.abs(d.laneX - l0) < Math.abs(d.laneX - l1);
-      const s0 = Math.min(cl0.clear, 12000) + (curIs0 ? 1800 : 0);
-      const s1 = Math.min(cl1.clear, 12000) + (curIs0 ? 0 : 1800);
-      d.laneX = s0 >= s1 ? l0 : l1;
-      const mine = d.laneX === l0 ? cl0 : cl1;
-      // tuck in behind a slower car when both lanes are blocked
-      if (mine.clear < 3400 && mine.spd > 0) want = Math.min(want, Math.max(34, mine.spd / KMH + 1));
+    // تعقیب و گریز ملایم: اگر بازیکن جلو زد رقیب کمی تندتر می‌رود، اگر خیلی عقب افتاد کمی آرام‌تر
+    if (gap < -140) want *= 1.05;
+    else if (gap < -40) want *= 1.025;
+    else if (gap > 180) want *= 0.96;
+    else if (gap > 70) want *= 0.98;
+    if (d.rivalDist > d.dist - 150) want *= 1.04;
+    if (d.crashT > 0) {
+      want *= 0.55;
+      d.nitroT = 0;
+    } else if (d.slipT > 0) {
+      want *= 0.88;
     }
-    d.speed = G.damp(d.speed, want * KMH, 1.25, dt);
+    // نیتروی هوشمند: گاهی وقتی عقب است یا لاین باز است گاز بیشتری می‌دهد
+    if (d.nitroT <= 0 && d.nitroCool <= 0 && d.crashT <= 0 && d.slipT <= 0 && d.jumpT <= 0 && d.nitroRoll <= 0) {
+      d.nitroRoll = 1.5 + Math.random() * 1.4;
+      const wants = gap < -6 ? d.ai.nitro * 1.9 : d.ai.nitro * 0.55;
+      if (Math.random() < wants) {
+        d.nitroT = 1.0 + d.ai.aggression * 1.1;
+        d.nitroCool = d.nitroT + 3.8 + Math.random() * 2.2;
+        d.aiStats.nitros++;
+        rivalEvent(d, 'nitro', 'نیترو زد!', 'cyan');
+      }
+    }
+    if (d.nitroT > 0 && d.crashT <= 0) want *= 1.10 + d.ai.aggression * 0.04;
+    if (c) {
+      // انتخاب لاین با فاصلهٔ واکنش متناسب با مهارت راننده
+      d.planT -= dt;
+      if (d.planT <= 0) {
+        d.planT = 0.16 + (1 - d.ai.skill) * 0.30;
+        if (d.crashT <= 0 && d.jumpT <= 0) {
+          const prev = nearestForwardLane(d.laneX);
+          const plan = rivalLanePlan(d, c);
+          d.laneX = plan.lane;
+          if (prev !== plan.lane) d.aiStats.laneChanges++;
+        }
+      }
+      const mine = rivalLaneClearance(d, c, d.laneX);
+      if (mine.clear < 2600) {
+        const base = Math.abs(mine.spd) / KMH;
+        want = Math.min(want, Math.max(38, base + (mine.spd < 0 ? 0 : 2)));
+      }
+    }
+    d.speed = G.damp(d.speed, want * KMH, d.crashT > 0 ? 2.2 : 1.25, dt);
     d.rivalDist = Math.min(d.dist, d.rivalDist + (d.speed * dt) / 150);
     d.time += dt;
     d.gap = d.rivalDist - S.distance;
@@ -1087,13 +1470,20 @@
     if (c) {
       const rel = (d.rivalDist - S.distance) * 150;
       c.z = S.z + G.clamp(rel, -3400, 33000);
-      c.x = G.damp(c.x, d.laneX, 3.6, dt);
-      c.x = G.clamp(c.x, laneFwd[0] - 60, laneFwd[1] + 60);
+      const latRate = 1.7 + d.ai.skill * 2.3;
+      c.x = G.damp(c.x, d.laneX, latRate, dt);
+      if (d.slipT > 0) c.x += (d.slipDir || 1) * 360 * dt;
+      c.x = laneClampX(c.x);
       c.speed = d.speed;
+      rivalRamp(d, c, dt);
+      c.jumpT = d.jumpT;
+      c.jumpMax = d.jumpMax;
+      rivalTrafficHit(d, c, dt);
+      rivalHazardHit(d, c, dt);
       // the rival car is solid: a side-swipe shoves both cars apart and hurts a little
       const dx = Math.abs(c.x - S.x);
       const dz = Math.abs(c.z - S.z);
-      if (d.bumpCool <= 0 && S.jumpT <= 0 && dx < (c.w / 2 + 132) * 0.88 && dz < (c.len / 2 + 300) * 0.78) {
+      if (d.bumpCool <= 0 && S.shieldT <= 0 && S.jumpT <= 0 && d.jumpT <= 0 && dx < (c.w / 2 + 132) * 0.88 && dz < (c.len / 2 + 300) * 0.78) {
         rivalBump(c, d);
         if (S.mode !== 'play') return;
       }
@@ -1183,6 +1573,7 @@
       S.speed *= Math.pow(0.02, dt);
       S.z += S.speed * dt;
       updateTraffic(dt);
+      G.Audio.update(0, false, false);
       if (S.overTimer <= 0 && !S.emittedOver) {
         S.emittedOver = true;
         G.emit('showresults', S.result);
@@ -1192,20 +1583,33 @@
     }
 
     if (S.mode === 'play' || S.mode === 'attract') {
-      if (S.mode === 'attract') attractAI(dt);
-      updatePlayer(sim, S.mode === 'attract');
-      updateTraffic(sim);
-      updatePickups(sim);
-      updateHazards(sim);
-      updateSpawn();
-      if (S.mode === 'play') {
+      if (S.mode === 'attract') {
+        // نمای پس‌زمینه سینمایی: پرواز آرام دوربین روی ترافیک زنده، بدون ماشین بازیکن، سکه، مانع یا صدا
+        S.attractT += dt;
+        S.speed = 84 * KMH;
+        S.kmh = 84;
+        S.speedNorm = 84 / 240;
+        S.prevZ = S.z;
+        S.z += S.speed * sim;
+        S.time += sim;
+        updateTraffic(sim);
+        updateSpawn(true);
+        S.pickups.length = 0;
+        S.hazards.length = 0;
+        G.Audio.update(0, false, false);
+      } else {
+        updatePlayer(sim, false);
+        updateTraffic(sim);
+        updatePickups(sim);
+        updateHazards(sim);
+        updateSpawn(false);
         updateChase(sim);
         updateScore(sim);
         updateDuel(sim);
+        // صدای موتور اختصاصی هر ماشین؛ فقط هنگام رانندگی واقعی
+        G.Audio.setCar(playerStyle());
+        G.Audio.update(S.speedNorm, true, S.nitroOn);
       }
-      // audio: engine only while actually driving; silent behind the home menu / countdown
-      if (S.mode === 'play') G.Audio.update(S.speedNorm, true, S.nitroOn);
-      else G.Audio.update(0, false, false);
     } else if (S.mode === 'countdown') {
       updateTraffic(dt * 0.25);
       G.Audio.update(0, false, false);
@@ -1234,6 +1638,7 @@
       pickups: S.pickups,
       hazards: S.hazards,
       heli: S.heli,
+      attract: S.mode === 'attract',
       player: {
         style: playerStyle(),
         color: playerColor(),
@@ -1242,7 +1647,8 @@
         braking: S.braking,
         nitro: S.nitroOn,
         damage: S.damage,
-        jump: S.jumpT > 0 ? Math.sin(Math.PI * (1 - S.jumpT / S.jumpMax)) : 0
+        jump: S.jumpT > 0 ? Math.sin(Math.PI * (1 - S.jumpT / S.jumpMax)) : 0,
+        ghost: S.shieldT > 0
       }
     });
   }

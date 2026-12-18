@@ -10,13 +10,14 @@
   const THREE = window.THREE;
 
   const SEG = 1000;
-  const ROAD_W = 900;
+  let ROAD_W = 900; // half-width; 4 lanes = 900, 6 lanes = 1350
   const LANE_W = 450;
 
   const World = (G.World = {});
   World.ROAD_W = ROAD_W;
   World.SEG = SEG;
   World.LANE_W = LANE_W;
+  World.LANES = 4;
   World.curveAt = (i) => Math.sin(i * 0.35) * 2;
 
   if (!THREE) {
@@ -72,7 +73,7 @@
   let time = 0, shake = 0, flash = 0, flashKind = 'red', snapCam = true;
   let fog = null, hemi = null, dir = null, fill = null;
   let skyGroup = null, skyDome = null, stars = null, sunGroup = null;
-  let mountains = null, farFloor = null;
+  let mountains = null, farFloor = null, auroraGroup = null;
   let roadMesh = null, markMesh = null, groundMesh = null, seaMesh = null;
   let roadGeo = null, markGeo = null, groundGeo = null, seaGeo = null;
   let roadRowsS = [];
@@ -90,18 +91,21 @@
     { u: 1.46, dy: -12, kind: 'ground' }
   ];
   let groundOuter = 900;
-  const GROUND_COLS = [
-    { lat: -17000, dy: 0, outer: true },
-    { lat: -1500, dy: -52, outer: false },
-    { lat: 1500, dy: -52, outer: false },
-    { lat: 17000, dy: 0, outer: true }
-  ];
+  function groundColsNow() {
+    const inner = ROAD_W + 600;
+    return [
+      { lat: -17000, dy: 0, outer: true },
+      { lat: -inner, dy: -52, outer: false },
+      { lat: inner, dy: -52, outer: false },
+      { lat: 17000, dy: 0, outer: true }
+    ];
+  }
   const SEA_COLS = [
     { lat: 14500, dy: -280 },
     { lat: 40000, dy: -330 },
     { lat: 100000, dy: -380 }
   ];
-  let playerRoot = null, playerModel = null, playerKey = '';
+  let playerRoot = null, playerModel = null, playerKey = '', playerGhost = false, ghostMeshes = [], ghostAura = null;
   let playerPos = new THREE.Vector3();
   let playerDims = { w: 270, len: 600, h: 205 };
   let flames = [], brakeGlows = [];
@@ -145,7 +149,8 @@
   }
 
   /* ───────────── textures ───────────── */
-  function makeAsphaltTex() {
+  function makeAsphaltTex(lanes) {
+    const n = lanes === 6 ? 6 : 4;
     const c = document.createElement('canvas');
     c.width = 256; c.height = 256;
     const g = c.getContext('2d');
@@ -156,20 +161,22 @@
       const s = 1 + Math.random() * 2.4;
       g.fillRect(Math.random() * 256, Math.random() * 256, s, s);
     }
-    // tire wear bands near lane centres (u .25/.75)
-    for (const x of [64, 192]) {
-      const gr = g.createLinearGradient(x - 22, 0, x + 22, 0);
+    // tire wear bands near lane centres
+    const bands = n === 4 ? [64, 192] : [21, 64, 107, 149, 192, 235];
+    for (const x of bands) {
+      const gr = g.createLinearGradient(x - 16, 0, x + 16, 0);
       gr.addColorStop(0, 'rgba(60,64,74,0)');
       gr.addColorStop(0.5, 'rgba(60,64,74,.30)');
       gr.addColorStop(1, 'rgba(60,64,74,0)');
-      g.fillStyle = gr; g.fillRect(x - 22, 0, 44, 256);
+      g.fillStyle = gr; g.fillRect(x - 16, 0, 32, 256);
     }
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 4;
     return t;
   }
-  function makeMarkTex() {
+  function makeMarkTex(lanes, twoWay) {
+    const n = lanes === 6 ? 6 : 4;
     const c = document.createElement('canvas');
     c.width = 1024; c.height = 1024;
     const g = c.getContext('2d');
@@ -179,15 +186,19 @@
     g.fillStyle = white;
     g.fillRect(34, 0, 26, 1024);
     g.fillRect(964, 0, 26, 1024);
-    // dashed lane dividers
-    for (const x of [256, 768]) {
+    // dashed lane dividers on every interior boundary; two-way roads keep a solid double centre line instead
+    g.fillStyle = white;
+    for (let i = 1; i < n; i++) {
+      if (twoWay && i === n / 2) continue;
+      const x = Math.round(512 + (2 * i / n - 1) * 512);
       g.fillRect(x - 14, 40, 28, 400);
       g.fillRect(x - 14, 572, 28, 400);
     }
-    // double centre line
-    g.fillStyle = amber;
-    g.fillRect(498, 0, 10, 1024);
-    g.fillRect(516, 0, 10, 1024);
+    if (twoWay) {
+      g.fillStyle = amber;
+      g.fillRect(498, 0, 10, 1024);
+      g.fillRect(516, 0, 10, 1024);
+    }
     const t = new THREE.CanvasTexture(c);
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.RepeatWrapping;
@@ -254,6 +265,48 @@
     core.scale.set(env.night ? 7000 : 12500, env.night ? 7000 : 12500, 1);
     sunGroup.add(core);
     skyGroup.add(sunGroup);
+  }
+
+  function buildAurora() {
+    if (auroraGroup) {
+      if (auroraGroup.parent) auroraGroup.parent.remove(auroraGroup);
+      auroraGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+      auroraGroup = null;
+    }
+    if (!env.aurora) return;
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 256, 0);
+    gr.addColorStop(0, 'rgba(60,255,190,0)');
+    gr.addColorStop(0.2, 'rgba(60,255,190,.55)');
+    gr.addColorStop(0.45, 'rgba(80,255,190,.85)');
+    gr.addColorStop(0.68, 'rgba(120,190,255,.6)');
+    gr.addColorStop(0.86, 'rgba(190,130,255,.42)');
+    gr.addColorStop(1, 'rgba(190,130,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 64);
+    // soft fade top/bottom
+    const fade = g.createLinearGradient(0, 0, 0, 64);
+    fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(0.45, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
+    g.globalCompositeOperation = 'destination-out';
+    g.fillStyle = fade; g.fillRect(0, 0, 256, 64);
+    const tex = new THREE.CanvasTexture(c);
+    auroraGroup = new THREE.Group();
+    for (let i = 0; i < 4; i++) {
+      const geo = new THREE.PlaneGeometry(56000 + i * 13000, 6800 + i * 1500, 1, 1);
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex, transparent: true, opacity: 0.34 - i * 0.045,
+        color: i % 2 ? 0x9fffe0 : 0xbca8ff,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set((i - 1.5) * 15000, 25000 + i * 3600, -82000 - i * 4200);
+      m.rotation.z = (i % 2 ? 1 : -1) * (0.16 + i * 0.045);
+      m.rotation.x = -0.36 + i * 0.05;
+      m.userData.baseOp = mat.opacity;
+      auroraGroup.add(m);
+    }
+    skyGroup.add(auroraGroup);
   }
 
   function buildMountains() {
@@ -366,7 +419,8 @@
     scene.add(markMesh);
 
     // ground
-    const GC = GROUND_COLS.length;
+    const gcols = groundColsNow();
+    const GC = gcols.length;
     groundGeo = new THREE.BufferGeometry();
     groundGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(R * GC * 3), 3));
     groundGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(R * GC * 3), 3));
@@ -430,13 +484,14 @@
     roadGeo.attributes.color.needsUpdate = true;
 
     if (groundGeo) {
-      const GC = GROUND_COLS.length;
+      const gcols = groundColsNow();
+      const GC = gcols.length;
       const gc = groundGeo.attributes.color.array;
       const gA = new THREE.Color(env.ground[0]);
       const gB = new THREE.Color(env.ground[1]);
       for (let r = 0; r < R; r++) {
         for (let c = 0; c < GC; c++) {
-          const outer = GROUND_COLS[c].outer;
+          const outer = gcols[c].outer;
           const col = outer ? gB : gA;
           const t = hash(r, c) * 0.25;
           _col.copy(col).multiplyScalar(1 - t * 0.35);
@@ -500,14 +555,15 @@
     markGeo.computeVertexNormals();
 
     // ground
-    const GC = GROUND_COLS.length;
+    const gcols = groundColsNow();
+    const GC = gcols.length;
     const gp = groundGeo.attributes.position.array;
     for (let r = 0; r < rows.length; r++) {
       const s = rows[r];
       const cx = centerX(s), sl = centerSlope(s), rl = 1 / Math.sqrt(1 + sl * sl);
       const y0 = roadH(s);
       for (let c = 0; c < GC; c++) {
-        const col = GROUND_COLS[c];
+        const col = gcols[c];
         const dy = col.outer ? groundOuter : col.dy;
         const i = (r * GC + c) * 3;
         gp[i] = cx + col.lat * rl;
@@ -573,6 +629,7 @@
       weather = { type: 'rain', mesh: ls, n, pos, fall: 5200 };
     } else {
       const isSnow = env.weather === 'snow';
+      const isPetal = env.weather === 'petals';
       const pos = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) {
         pos[i * 3] = (Math.random() - 0.5) * 26000;
@@ -582,17 +639,17 @@
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       const m = new THREE.PointsMaterial({
-        color: isSnow ? 0xffffff : 0xe8c48a,
-        size: isSnow ? 2.6 : 3.4,
+        color: isSnow ? 0xffffff : isPetal ? 0xffa8d4 : 0xe8c48a,
+        size: isSnow ? 2.6 : isPetal ? 3.2 : 3.4,
         sizeAttenuation: false,
         transparent: true,
-        opacity: isSnow ? 0.72 : 0.24,
+        opacity: isSnow ? 0.72 : isPetal ? 0.8 : 0.24,
         depthWrite: false
       });
       const ps = new THREE.Points(g, m);
       ps.frustumCulled = false;
       weatherGroup.add(ps);
-      weather = { type: isSnow ? 'snow' : 'dust', mesh: ps, n, pos, fall: isSnow ? 900 : 60, phase: Math.random() * 10 };
+      weather = { type: isSnow ? 'snow' : isPetal ? 'petals' : 'dust', mesh: ps, n, pos, fall: isSnow ? 900 : isPetal ? 560 : 60, phase: Math.random() * 10 };
     }
     scene.add(weatherGroup);
   }
@@ -611,10 +668,10 @@
         p[i * 6 + 3] = x + 26; p[i * 6 + 4] = y - 420; p[i * 6 + 5] = z + 40;
       }
     } else {
-      const sway = Math.sin(time * 0.7 + (weather.phase || 0)) * (weather.type === 'snow' ? 380 : 120);
+      const sway = Math.sin(time * 0.7 + (weather.phase || 0)) * (weather.type === 'snow' ? 380 : weather.type === 'petals' ? 520 : 120);
       for (let i = 0; i < n; i++) {
         let y = p[i * 3 + 1] - weather.fall * dt;
-        let x = p[i * 3] + (sway + (weather.type === 'dust' ? 900 : 0)) * dt;
+        let x = p[i * 3] + (sway + (weather.type === 'dust' ? 900 : weather.type === 'petals' ? 640 : 0)) * dt;
         if (y < 0) { y += 12000; x = (Math.random() - 0.5) * 26000; }
         if (x > 13000) x -= 26000;
         if (x < -13000) x += 26000;
@@ -696,9 +753,10 @@
     if (type === 'guard') m = 1.185;
     else if (type === 'lamp') m = 1.48;
     else if (type === 'sign') m = 1.66;
-    else if (type === 'billboard') m = 2.12;
+    else if (type === 'billboard') m = 2.72;
     // buildings can be 2700x2100: half-diagonal ~1710. Keep the whole footprint
-    // well outside the tarmac (ROAD_W=900) even after a small yaw jitter.
+    // well outside the tarmac (ROAD_W) even after a small yaw jitter; the enlarged
+    // NiLine billboard is ~1725 wide, so its slot starts further out as well.
     else if (type === 'building') m = 3.45 + rnd * 1.15;
     else if (type === 'lighthouse' || type === 'turbine' || type === 'tower') m = 3.10 + rnd * 1.10;
     else m = (env.propOffset || 1.5) * 1.05 + rnd * 0.80;
@@ -750,13 +808,17 @@
     const needed = new Set();
     const propsArr = env.props || [];
     const hasGuard = propsArr.indexOf('guard') >= 0;
+    const hasBillboard = propsArr.indexOf('billboard') >= 0;
     for (let k = k0; k <= k1; k++) {
+      const mod = ((k % 6) + 6) % 6;
       for (const side of [-1, 1]) {
         if (hasGuard) placePropSlot(k, side, 'g', 'guard', needed, true);
+        // بیلبوردهای نیلاین در همهٔ جاده‌ها با فاصلهٔ منظم و مستقل از تراکم دکور گذاشته می‌شوند
+        if (hasBillboard && mod === (side > 0 ? 1 : 4)) placePropSlot(k, side, 'bb', 'billboard', needed, true);
         if (hash(k * 29 + (side > 0 ? 13 : 17), 199) > density) continue;
         const idx = Math.floor(hash(k * 31 + (side > 0 ? 19 : 23), 211) * propsArr.length) % propsArr.length;
         let type = propsArr[idx];
-        if (type === 'guard') continue; // handled separately when present
+        if (type === 'guard' || type === 'billboard') continue; // handled separately when present
         // avoid duplicate type in same segment/side
         placePropSlot(k, side, 'r', type, needed, false);
       }
@@ -824,10 +886,20 @@
       if (dz > drawDist * 0.96 || dz < -9000) { g.visible = false; continue; }
       g.visible = true;
       const p = roadPoint(c.z, c.x, 6);
-      g.position.set(p.x, p.y, p.z);
+      // پرش رقیب/ماشین‌ها، چرخش و تکان بعد از برخورد در دنیای سه‌بعدی واقعی دیده می‌شود
+      const jumpMax = c.jumpMax || 1.55;
+      const jump = c.jumpT > 0 ? Math.sin(Math.PI * clamp(1 - c.jumpT / jumpMax, 0, 1)) : 0;
+      const spinT = c.spinT || 0;
+      const ph = c.phase || 0;
+      const spin = spinT > 0 ? Math.min(1, spinT / 0.8) : 0;
+      const bounce = spin > 0 ? Math.abs(Math.sin(time * 21 + ph)) * 18 * spin : 0;
+      const roll = spin > 0 ? Math.sin(time * 24 + ph) * 0.30 * spin : (c.wobble || 0) * Math.sin(time * 20 + ph) * 0.12;
+      const yawWob = spin > 0 ? Math.sin(time * 18 + ph) * 0.16 * spin : (c.wobble || 0) * Math.sin(time * 17 + ph) * 0.07;
+      g.position.set(p.x, p.y + jump * 520 + bounce, p.z);
       const slope = (roadH(c.z + 400) - roadH(c.z - 400)) / 800;
+      const dirSign = c.dir < 0 ? -1 : 1;
       g.rotation.order = 'YXZ';
-      g.rotation.set(Math.atan(slope) * (c.dir < 0 ? -1 : 1), roadYaw(c.z) + (c.dir < 0 ? Math.PI : 0), 0);
+      g.rotation.set(Math.atan(slope) * dirSign + jump * 0.20 * dirSign, roadYaw(c.z) + (c.dir < 0 ? Math.PI : 0) + yawWob, roll);
       if (c.style === 'police' && g.userData.lightbar) {
         policeMat = g.userData.lightbar;
       }
@@ -860,14 +932,23 @@
       g.visible = true;
       const bob = Math.sin(time * 4 + k.z * 0.012) * 26;
       const flat = !!g.userData.flat;
-      const p = roadPoint(k.z, k.x, flat ? 5 : 140 + bob);
+      const p = roadPoint(k.z, k.x, flat ? 5 : 150 + bob);
       g.position.set(p.x, p.y, p.z);
-      if (g.userData.spin === 'coin') g.rotation.y = time * 4.2 + k.z * 0.013;
-      else if (g.userData.spin === 'box') { g.rotation.y = time * 2.4; g.rotation.x = 0.3; }
+      if (g.userData.spin === 'coin') g.rotation.y = time * 5.0 + k.z * 0.013;
+      else if (g.userData.spin === 'box') { g.rotation.y = time * 2.8; g.rotation.x = 0.3; }
       else if (g.userData.spin === 'flat') { g.rotation.y = roadYaw(k.z); g.rotation.x = 0; }
-      else if (g.userData.spin === 'card') { g.rotation.y = time * 2.2 + k.z * 0.01; }
-      else if (g.userData.spin === 'gem') { g.rotation.y = time * 2.8; g.rotation.z = Math.sin(time * 2 + k.z) * 0.18; }
+      else if (g.userData.spin === 'card') { g.rotation.y = time * 2.8 + k.z * 0.01; }
+      else if (g.userData.spin === 'gem') { g.rotation.y = time * 3.2; g.rotation.z = Math.sin(time * 2 + k.z) * 0.2; }
       else { g.rotation.y = time * 2.6; }
+      // هالهٔ نور ملایم و پالس‌دار پیکاپ‌ها (کم‌نور تا مزاحم دید نشود)
+      const glows = g.userData.glows;
+      if (glows) {
+        const pulse = 1 + 0.1 * Math.sin(time * 5.4 + k.z * 0.011);
+        for (let j = 0; j < glows.length; j++) {
+          const it = glows[j];
+          it.s.scale.set(it.w * pulse, it.h * pulse, 1);
+        }
+      }
     }
     for (const g of pickupActive) if (!seen.has(g)) { g.visible = false; pickupPool[g.userData.type].push(g); }
     pickupActive = seen;
@@ -949,9 +1030,50 @@
     playerDims = playerModel.userData.dims || dims;
     playerRoot.add(playerModel);
     playerKey = key;
+    // آماده‌سازی نسخهٔ نیمه‌شفاف و آبی‌فام برای حالت روح (بدون دست‌زدن به متریال مشترک بقیهٔ ماشین‌ها)
+    ghostMeshes = [];
+    playerGhost = false;
+    const ghostTint = new THREE.Color(0x63e6ff);
+    const ghostEmit = new THREE.Color(0x1c6f9a);
+    playerModel.traverse((o) => {
+      if (!o.isMesh) return;
+      const orig = o.material;
+      const toGhost = (mat) => {
+        const g = mat.clone();
+        g.transparent = true;
+        g.opacity = Math.min(mat.opacity != null ? mat.opacity : 1, 0.36);
+        g.depthWrite = false;
+        if (g.color) g.color = g.color.clone().lerp(ghostTint, 0.38);
+        if (g.emissive) g.emissive = g.emissive.clone().lerp(ghostEmit, 0.6);
+        g.needsUpdate = true;
+        return g;
+      };
+      o.userData._ghostOrig = orig;
+      o.userData._ghostMat = Array.isArray(orig) ? orig.map(toGhost) : toGhost(orig);
+      ghostMeshes.push(o);
+    });
     buildPlayerExtras();
+    if (!ghostAura) {
+      ghostAura = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: G.Models.glowTex(), color: 0x66e8ff, transparent: true, opacity: 0.28,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+      }));
+      ghostAura.scale.set(1150, 860, 1);
+      ghostAura.position.set(0, 175, 20);
+      ghostAura.visible = false;
+      playerRoot.add(ghostAura);
+    }
+    applyGhost(false);
   }
-  let smokeTimer = 0;
+  function applyGhost(on) {
+    if (playerGhost === on) return;
+    playerGhost = on;
+    for (const m of ghostMeshes) {
+      if (!m.userData._ghostOrig) continue;
+      m.material = on ? m.userData._ghostMat : m.userData._ghostOrig;
+    }
+  }
+  let smokeTimer = 0, lastPlayerJump = 0;
   function updatePlayer(st, dt) {
     const pl = st.player || {};
     ensurePlayer(pl.style || 'sedan', pl.color || '#dfe3e8');
@@ -959,16 +1081,28 @@
     playerPos.set(p.x, p.y, p.z);
     const speedN = clamp(st.speedNorm || 0, 0, 1.4);
     const jump = clamp(pl.jump || 0, 0, 1.25);
+    lastPlayerJump = jump;
     const bob = Math.sin(time * 31) * Math.min(5, (st.bump || 0) * 0.55) * (jump > 0 ? 0.2 : 1) + Math.sin(time * 17 + 1) * 1.4 * speedN;
-    playerRoot.position.set(p.x, p.y + 2 + Math.abs(bob) * 0.6 + jump * 330, p.z);
+    playerRoot.position.set(p.x, p.y + 2 + Math.abs(bob) * 0.6 + jump * 520, p.z);
     const slope = (roadH(st.z + 400) - roadH(st.z - 400)) / 800;
     const drift = clamp(pl.drift || 0, -1.4, 1.4);
     playerRoot.rotation.order = 'YXZ';
     playerRoot.rotation.set(
-      Math.atan(slope) - (pl.braking ? 0.028 : 0) - (pl.nitro ? 0.022 : 0) + jump * 0.15,
+      Math.atan(slope) - (pl.braking ? 0.028 : 0) - (pl.nitro ? 0.022 : 0) + jump * 0.20,
       roadYaw(st.z) - drift * 0.085,
       -drift * 0.15 + Math.sin(time * 9) * 0.006 * speedN
     );
+    // حالت روح: بدنهٔ نیمه‌شفاف آبی و هالهٔ پالس‌دار
+    const ghostOn = !!pl.ghost;
+    applyGhost(ghostOn);
+    if (ghostAura) {
+      ghostAura.visible = ghostOn;
+      if (ghostOn) {
+        const gp = 0.5 + 0.5 * Math.sin(time * 7.5);
+        ghostAura.material.opacity = 0.2 + 0.2 * gp;
+        ghostAura.scale.set(1080 + gp * 300, 780 + gp * 220, 1);
+      }
+    }
     // nitro flames
     const nitroOn = !!pl.nitro;
     for (const f of flames) {
@@ -1073,6 +1207,30 @@
   let shakeX = 0, shakeY = 0, shakeRoll = 0;
   function updateCamera(st, dt) {
     const z = st.z, x = st.x, sn = clamp(st.speedNorm || 0, 0, 1.3);
+    if (st.attract) {
+      // پرواز سینمایی آرام دوربین روی جاده و ترافیک (نمای پس‌زمینهٔ منو)
+      const t = time;
+      const lat = (Math.sin(t * 0.16) * 0.5 + Math.sin(t * 0.063 + 1) * 0.22) * ROAD_W * 0.72;
+      const cp = roadPoint(z - 2300 - Math.sin(t * 0.11) * 520, lat, 0);
+      _camT.set(cp.x, cp.y + 780 + Math.sin(t * 0.19) * 220, cp.z);
+      const lp = roadPoint(z + 2700 + Math.sin(t * 0.09) * 600, Math.sin(t * 0.12 + 2) * ROAD_W * 0.28, 0);
+      _lookT.set(lp.x, lp.y + 260, lp.z);
+      if (snapCam || _camT.distanceToSquared(camPos) > 9e8) {
+        camPos.copy(_camT); camLook.copy(_lookT); camRoll = 0; snapCam = false;
+      } else {
+        camPos.lerp(_camT, 1 - Math.exp(-dt * 3.2));
+        camLook.lerp(_lookT, 1 - Math.exp(-dt * 4));
+      }
+      camera.position.copy(camPos);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(camLook);
+      const aspect = W / Math.max(1, H);
+      let vfov = 2 * Math.atan(Math.tan((29 * Math.PI) / 180) / aspect) * (180 / Math.PI);
+      vfov = clamp(vfov, 50, 88);
+      camera.fov = vfov + 3;
+      camera.updateProjectionMatrix();
+      return;
+    }
     const back = 1820 + sn * 460;
     const cp = roadPoint(z - back, x * 0.6, 0);
     _camT.set(cp.x, cp.y + 700 + sn * 75, cp.z);
@@ -1242,9 +1400,18 @@
   World.setEnv = function (id) {
     envId = Art.ENVS[id] ? id : 'coast';
     env = Art.envById(envId);
+    const lanes = env.lanes === 6 ? 6 : 4;
+    ROAD_W = (lanes * LANE_W) / 2;
+    World.ROAD_W = ROAD_W;
+    World.LANES = lanes;
+    if (markTex) { markTex.dispose(); markTex = null; }
+    if (asphaltTex) { asphaltTex.dispose(); asphaltTex = null; }
+    markTex = makeMarkTex(lanes, env.trafficMode === 'mixed');
+    asphaltTex = makeAsphaltTex(lanes);
     roadShape = Object.assign({}, env.roadShape || { a: 760, fa: 0.000105, b: 155, fb: 0.000305, ph: 2.0, ha: 190, hfa: 0.000085, hb: 64, hfb: 0.000265, hph: 1.2 });
     if (!scene) return;
-    groundOuter = env.sea ? -320
+    groundOuter = env.groundOuter != null ? env.groundOuter
+      : env.sea ? -320
       : env.id === 'mountain' ? 1500
       : env.id === 'desert' ? 220
       : env.id === 'forest' ? 720
@@ -1252,6 +1419,7 @@
     snapCam = true;
     applyLights();
     buildSky();
+    buildAurora();
     buildMountains();
     buildFarFloor();
     clearProps();
@@ -1263,7 +1431,25 @@
   World.env = () => env;
   World.dimensions = () => ({ W, H, horizonY: H * 0.42 });
   World.isReady = () => !!renderer;
-  World.debug = () => (renderer ? { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, props: propSlots.size, cars: activeCars.size } : null);
+  World.debug = () => {
+    if (!renderer) return null;
+    let billboards = 0;
+    for (const sl of propSlots.values()) if (sl.type === 'billboard') billboards++;
+    return {
+      calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
+      geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures,
+      props: propSlots.size, billboards, cars: activeCars.size,
+      lanes: World.LANES, roadW: ROAD_W, env: envId, weather: env.weather || null,
+      aurora: !!(auroraGroup && auroraGroup.children.length),
+      ghost: playerGhost, ghostMeshes: ghostMeshes.length,
+      ghostAura: !!(ghostAura && ghostAura.visible),
+      ghostOpacity: ghostMeshes.length ? ghostMeshes[0].material.opacity : 0,
+      playerVisible: !!(playerRoot && playerRoot.visible),
+      playerY: playerRoot ? playerRoot.position.y : 0,
+      playerPitch: playerRoot ? playerRoot.rotation.x : 0,
+      playerJump: lastPlayerJump
+    };
+  };
   // footprint audit: how far every visible prop stays from the tarmac edge (world units, >0 means clear)
   World.auditProps = function () {
     const box = new THREE.Box3();
@@ -1299,7 +1485,7 @@
   };
 
   World.reset = function () {
-    shake = 0; flash = 0;
+    shake = 0; flash = 0; lastPlayerJump = 0;
     for (const p of particles) { p.life = 0; p.sp.visible = false; p.sp.material.opacity = 0; }
     clearPickupFx();
     clearCars();
@@ -1324,8 +1510,8 @@
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(62, 1, 40, 260000);
     scene.add(camera);
-    asphaltTex = makeAsphaltTex();
-    markTex = makeMarkTex();
+    asphaltTex = makeAsphaltTex(4);
+    markTex = makeMarkTex(4, false);
     skyGroup = new THREE.Group();
     scene.add(skyGroup);
     initParticles();
@@ -1350,7 +1536,19 @@
     const z = st.z;
 
     updateRoad(z);
-    updatePlayer(st, dt);
+    if (st.attract) {
+      if (playerRoot) playerRoot.visible = false;
+    } else {
+      if (playerRoot) playerRoot.visible = true;
+      updatePlayer(st, dt);
+    }
+    if (auroraGroup) {
+      for (let i = 0; i < auroraGroup.children.length; i++) {
+        const m = auroraGroup.children[i];
+        m.position.x = (i - 1.5) * 15000 + Math.sin(time * 0.07 + i * 1.3) * 4200;
+        m.material.opacity = (m.userData.baseOp || 0.25) + Math.sin(time * 0.32 + i * 1.7) * 0.07;
+      }
+    }
     updateTraffic(st.traffic || [], dt);
     updatePickups(st.pickups || [], dt);
     updateHazards(st.hazards || [], dt);

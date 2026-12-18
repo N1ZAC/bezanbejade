@@ -3,7 +3,7 @@
    ═══════════════════════════════════════════════════════════ */
 @font-face {
   font-family: "Shabnam";
-  src: url("../Shabnam.woff2?v=8") format("woff2");
+  src: url("../Shabnam.woff2?v=11") format("woff2");
   font-weight: 400 800;
   font-display: swap;
 }
@@ -687,6 +687,7 @@ button:active { transform: scale(.965); }
 }
 .rchip.hot { color: #ffd489; background: rgba(255, 176, 32, .12); }
 .rchip.max { color: #9ff0d0; background: rgba(53, 224, 161, .1); }
+.rchip.lane-chip { color: #b9c8ff; background: rgba(110, 140, 255, .12); }
 .road-lock {
   position: absolute;
   inset: 0;
@@ -1412,8 +1413,17 @@ button:active { transform: scale(.965); }
 }
 .power-chip.is-hidden { display: none; }
 .power-chip b { font-variant-numeric: tabular-nums; font-weight: 800; }
-.power-chip.shield { color: #8ceeff; border-color: rgba(36, 214, 232, .5); }
+.power-chip.shield { color: #8ceeff; border-color: rgba(36, 214, 232, .55); animation: ghostChipPulse 1.15s ease-in-out infinite; }
+.power-chip.shield svg { filter: drop-shadow(0 0 4px rgba(140, 238, 255, .85)); }
+.power-chip.shield.urgent { color: #fff; border-color: rgba(155, 242, 255, .95); background: rgba(18, 70, 92, .88); animation-duration: .36s; }
 .power-chip.x2 { color: #ff9be3; border-color: rgba(255, 90, 209, .5); }
+@keyframes ghostChipPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(92, 224, 255, 0); transform: scale(1); }
+  50% { box-shadow: 0 0 15px 3px rgba(92, 224, 255, .5); transform: scale(1.055); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .power-chip.shield { animation: none; }
+}
 .x2-mark { font-weight: 800; letter-spacing: -.5px; }
 
 .duel-hud {
@@ -1575,6 +1585,18 @@ button:active { transform: scale(.965); }
 .sponsor-logo { width: 20px; height: 20px; border-radius: 6px; flex: none; }
 .sponsor-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .sponsor-text b { color: #9cc2ff; font-weight: 800; }
+.sponsor-url, .site-url {
+  flex: none;
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 176, 32, .14);
+  color: #ffd489;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .2px;
+  unicode-bidi: isolate;
+}
 .sponsor-arrow { color: #9cc2ff; flex: none; }
 .result-sponsor { margin-top: 8px; animation: none; }
 .site-line { margin: 0; }

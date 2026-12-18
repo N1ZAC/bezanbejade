@@ -945,7 +945,7 @@
     patrol: buildPatrol, suv: buildPatrol,
     sport: buildSport,
     police: buildPolice,
-    truck: buildTruck, bus: buildBus, bike: buildBike
+    truck: buildTruck, bus: buildBus
   };
 
   function buildTruck(color, o) {
@@ -1004,35 +1004,6 @@
     addLights(g, Wd, Ln, H, 86 + H * 0.22, 86 + H * 0.26);
     g.add(blobShadow(Wd, Ln));
     g.userData.dims = { w: Wd, len: Ln, h: H };
-    return g;
-  }
-
-  function buildBike(color) {
-    const g = new THREE.Group();
-    const paint = Models.paint(color);
-    const r = 46;
-    const wg = cached('bikewh', () => new THREE.CylinderGeometry(r, r, 26, 14));
-    for (const z of [-72, 72]) {
-      const w = mesh(wg, M.tire, 0, r, z); w.rotation.z = Math.PI / 2; g.add(w);
-      const h = mesh(wg, M.hub, 0, r, z); h.scale.set(0.52, 1.08, 0.52); h.rotation.z = Math.PI / 2; g.add(h);
-    }
-    const frame = mesh(box(1, 1, 1), M.dark, 0, 84, 0); frame.scale.set(44, 46, 150); g.add(frame);
-    const tank = mesh(box(1, 1, 1), paint, 0, 116, -10); tank.scale.set(58, 42, 96); g.add(tank);
-    const seat = mesh(box(1, 1, 1), M.dark, 0, 112, 62); seat.scale.set(46, 22, 78); g.add(seat);
-    const fork = mesh(box(1, 1, 1), M.chrome, 0, 88, -74); fork.scale.set(16, 84, 16); fork.rotation.x = 0.3; g.add(fork);
-    const bar = mesh(box(1, 1, 1), M.dark, 0, 138, -58); bar.scale.set(112, 12, 14); g.add(bar);
-    // rider
-    const jacket = L('#2d3340');
-    const torso = mesh(box(1, 1, 1), jacket, 0, 158, 8); torso.scale.set(72, 92, 50); torso.rotation.x = -0.25; g.add(torso);
-    const head = mesh(cached('rhead', () => new THREE.SphereGeometry(32, 10, 8)), paint, 0, 224, -12); g.add(head);
-    for (const s of [-1, 1]) {
-      const arm = mesh(box(1, 1, 1), jacket, s * 44, 166, -34); arm.scale.set(22, 22, 86); arm.rotation.x = 0.5; g.add(arm);
-      const leg = mesh(box(1, 1, 1), M.dark, s * 30, 104, 24); leg.scale.set(24, 66, 40); g.add(leg);
-    }
-    const hl = mesh(box(1, 1, 1), M.head, 0, 112, -86); hl.scale.set(36, 30, 14); g.add(hl);
-    const tl = mesh(box(1, 1, 1), M.tail, 0, 106, 96); tl.scale.set(28, 20, 12); g.add(tl);
-    g.add(blobShadow(120, 280));
-    g.userData.dims = { w: 126, len: 300, h: 190 };
     return g;
   }
 
@@ -1105,7 +1076,6 @@
     let g;
     if (style === 'truck') g = buildTruck(color, opts);
     else if (style === 'bus') g = buildBus(color, opts);
-    else if (style === 'bike') g = buildBike(color);
     else g = (CAR_BUILDERS[style] || buildSamand)(color, opts);
     bakeGroup(g);
     return g;
@@ -1127,62 +1097,98 @@
   const goldEdge = new THREE.MeshPhongMaterial({ color: 0xffe680, emissive: 0x5a3c00, shininess: 100 });
   const shieldMat = new THREE.MeshPhongMaterial({ color: 0x3fd8ff, emissive: 0x0a3a5a, shininess: 120, specular: 0xbdf4ff, flatShading: true });
   const dblMat = new THREE.MeshPhongMaterial({ color: 0xff5ad1, emissive: 0x5a0a3f, shininess: 110, specular: 0xffd6f4 });
-  const boostMat = new THREE.MeshBasicMaterial({ color: 0x55f2ff, transparent: true, opacity: 0.9 });
-  const boostDim = new THREE.MeshBasicMaterial({ color: 0x1fb8e0, transparent: true, opacity: 0.55 });
+  const boostMat = new THREE.MeshBasicMaterial({ color: 0x55f2ff, transparent: true, opacity: 0.92 });
+  const boostDim = new THREE.MeshBasicMaterial({ color: 0x1fb8e0, transparent: true, opacity: 0.6 });
+  const poolMats = new Map();
+  function pickupPoolMat(color) {
+    let m = poolMats.get(color);
+    if (!m) {
+      // ملایم و کم‌نور تا دید جاده و ماشین‌ها را نگیرد
+      m = new THREE.MeshBasicMaterial({
+        map: Models.glowTex(), color: new THREE.Color(color), transparent: true, opacity: 0.2,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+      });
+      poolMats.set(color, m);
+    }
+    return m;
+  }
+  const poolGeo = () => cached('pickup_pool', () => new THREE.PlaneGeometry(1, 1));
+  // هالهٔ ملایم + نور کم‌رنگ زمینی؛ بدون برچسب شناور تا جلوی دید جاده را نگیرد
+  function addPickupAura(g, glowColor, glowSize, poolSize, poolY) {
+    const glows = g.userData.glows || (g.userData.glows = []);
+    const glow = Models.glowSprite(glowColor, glowSize);
+    glow.material.opacity = 0.55;
+    g.add(glow);
+    glows.push({ s: glow, w: glowSize, h: glowSize });
+    if (poolSize) {
+      const hex = '#' + ('000000' + glowColor.toString(16)).slice(-6);
+      const pool = new THREE.Mesh(poolGeo(), pickupPoolMat(hex));
+      pool.rotation.x = -Math.PI / 2;
+      pool.scale.set(poolSize, poolSize * 1.3, 1);
+      pool.position.set(0, poolY, 0);
+      g.add(pool);
+    }
+  }
   Models.buildPickup = function (type) {
     const g = new THREE.Group();
     if (type === 'coin') {
-      const c = mesh(new THREE.CylinderGeometry(58, 58, 16, 18), goldMat);
+      const c = mesh(new THREE.CylinderGeometry(64, 64, 18, 20), goldMat);
       c.rotation.x = Math.PI / 2; g.add(c);
-      const r = mesh(new THREE.TorusGeometry(42, 9, 6, 18), goldEdge, 0, 0, -10); g.add(r);
-      const r2 = r.clone(); r2.position.z = 10; g.add(r2);
-      const glow = Models.glowSprite(0xffcc55, 260); glow.position.y = 0; g.add(glow);
+      const r = mesh(new THREE.TorusGeometry(46, 10, 6, 20), goldEdge, 0, 0, -11); g.add(r);
+      const r2 = r.clone(); r2.position.z = 11; g.add(r2);
+      addPickupAura(g, 0xffcc55, 170, 300, -128);
       g.userData.spin = 'coin';
     } else if (type === 'repair') {
-      const b = mesh(new THREE.BoxGeometry(116, 116, 116), L('#22c98a', { emissive: 0x0a3a26 })); g.add(b);
-      const c1 = mesh(new THREE.BoxGeometry(74, 24, 130), M.white); g.add(c1);
-      const c2 = mesh(new THREE.BoxGeometry(24, 74, 130), M.white); g.add(c2);
-      const glow = Models.glowSprite(0x38ffa8, 320); g.add(glow);
+      const b = mesh(new THREE.BoxGeometry(124, 124, 124), L('#22c98a', { emissive: 0x0b4a2e })); g.add(b);
+      const c1 = mesh(new THREE.BoxGeometry(168, 30, 30), M.white, 0, 0, 0); g.add(c1);
+      const c2 = mesh(new THREE.BoxGeometry(30, 168, 30), M.white, 0, 0, 0); g.add(c2);
+      const c3 = mesh(new THREE.BoxGeometry(30, 30, 168), M.white, 0, 0, 0); g.add(c3);
+      addPickupAura(g, 0x38ffa8, 250, 430, -128);
       g.userData.spin = 'box';
     } else if (type === 'nitro') {
-      const tank = mesh(new THREE.CylinderGeometry(44, 44, 126, 12), L('#23c8f0', { emissive: 0x0a4a60 })); g.add(tank);
-      const cap = mesh(new THREE.CylinderGeometry(26, 26, 30, 10), M.cyan, 0, 76, 0); g.add(cap);
-      const band = mesh(new THREE.CylinderGeometry(48, 48, 26, 12), M.white, 0, 6, 0); g.add(band);
-      const glow = Models.glowSprite(0x44eaff, 340); g.add(glow);
+      const tank = mesh(new THREE.CylinderGeometry(50, 50, 140, 12), L('#23c8f0', { emissive: 0x0a4a60 })); g.add(tank);
+      const cap = mesh(new THREE.CylinderGeometry(28, 28, 34, 10), M.cyan, 0, 86, 0); g.add(cap);
+      const band = mesh(new THREE.CylinderGeometry(56, 56, 28, 12), M.white, 0, 6, 0); g.add(band);
+      addPickupAura(g, 0x44eaff, 250, 440, -128);
       g.userData.spin = 'can';
     } else if (type === 'shield') {
-      // blue crystal shield: octahedron + white belt
-      const gem = mesh(new THREE.OctahedronGeometry(64, 0), shieldMat); gem.scale.set(0.86, 1.12, 0.86); g.add(gem);
-      const belt = mesh(new THREE.CylinderGeometry(74, 74, 14, 6), M.white); belt.rotation.x = 0.3; g.add(belt);
-      const core = mesh(new THREE.OctahedronGeometry(28, 0), M.white); g.add(core);
-      const glow = Models.glowSprite(0x55dcff, 350); g.add(glow);
+      // بلور حالت روح: هشت‌وجهی آبی و هستهٔ سفید
+      const gem = mesh(new THREE.OctahedronGeometry(74, 0), shieldMat); gem.scale.set(0.86, 1.16, 0.86); g.add(gem);
+      const core = mesh(new THREE.OctahedronGeometry(30, 0), M.white); g.add(core);
+      const ring1 = mesh(new THREE.TorusGeometry(92, 7, 6, 20), M.white); ring1.rotation.x = 0.35; ring1.rotation.y = 0.2; g.add(ring1);
+      addPickupAura(g, 0x55dcff, 280, 460, -128);
       g.userData.spin = 'gem';
     } else if (type === 'x2') {
-      // pink diamond card with a painted ×2
-      const tex = canvasTex('pickup_x2', 128, 128, (c, w, h) => {
+      // کارت صورتی با ۲× بزرگ و قاب طلایی
+      const tex = canvasTex('pickup_x2', 192, 192, (c, w, h) => {
         c.clearRect(0, 0, w, h);
-        c.fillStyle = '#7a1c66'; c.beginPath(); c.arc(w / 2, h / 2, 56, 0, 7); c.fill();
-        c.fillStyle = '#ff5ad1'; c.beginPath(); c.arc(w / 2, h / 2, 48, 0, 7); c.fill();
+        c.fillStyle = '#ffc84a'; c.beginPath(); c.arc(w / 2, h / 2, 88, 0, 7); c.fill();
+        const gd = c.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, 80);
+        gd.addColorStop(0, '#ff9be3'); gd.addColorStop(0.65, '#ff3fc6'); gd.addColorStop(1, '#7a1c66');
+        c.fillStyle = gd; c.beginPath(); c.arc(w / 2, h / 2, 78, 0, 7); c.fill();
+        c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 5;
+        c.beginPath(); c.arc(w / 2, h / 2, 70, 0, 7); c.stroke();
         c.fillStyle = '#fff';
-        c.font = 'bold 66px Shabnam, Tahoma, sans-serif';
+        c.font = 'bold 96px Shabnam, Tahoma, sans-serif';
         c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText('2×', w / 2, h / 2 + 4);
+        c.fillText('2×', w / 2, h / 2 + 6);
       });
-      const card = new THREE.Mesh(new THREE.PlaneGeometry(138, 138), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide }));
-      g.add(card);
+      const cardMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(176, 176), cardMat); g.add(card);
       const card2 = card.clone(); card2.rotation.y = Math.PI / 2; g.add(card2);
-      const glow = Models.glowSprite(0xff66d8, 340); g.add(glow);
+      addPickupAura(g, 0xff66d8, 280, 480, -128);
       g.userData.spin = 'card';
     } else {
-      // boost pad: flat cyan chevrons lying on the road
+      // نوار شتاب: فلش‌های سیان روی جاده
       for (let i = 0; i < 3; i++) {
-        const z = -150 + i * 150;
-        const m1 = mesh(box(1, 1, 1), boostMat, -54, 6, z); m1.scale.set(112, 6, 26); m1.rotation.y = -0.62; g.add(m1);
-        const m2 = mesh(box(1, 1, 1), boostMat, 54, 6, z); m2.scale.set(112, 6, 26); m2.rotation.y = 0.62; g.add(m2);
+        const z = -170 + i * 170;
+        const m1 = mesh(box(1, 1, 1), boostMat, -62, 8, z); m1.scale.set(132, 8, 34); m1.rotation.y = -0.62; g.add(m1);
+        const m2 = mesh(box(1, 1, 1), boostMat, 62, 8, z); m2.scale.set(132, 8, 34); m2.rotation.y = 0.62; g.add(m2);
       }
       for (let i = 0; i < 2; i++) {
-        const s = mesh(box(1, 1, 1), boostDim, 0, 3, -210 + i * 150); s.scale.set(300, 4, 8); g.add(s);
+        const s = mesh(box(1, 1, 1), boostDim, 0, 5, -220 + i * 190); s.scale.set(360, 5, 12); g.add(s);
       }
+      addPickupAura(g, 0x44eaff, 260, 500, -2);
       g.userData.flat = true;
       g.userData.spin = 'flat';
     }
@@ -1407,8 +1413,15 @@
     c.fillText(sub, cx, 228);
     c.direction = 'ltr';
     c.fillStyle = '#ffd24a';
-    c.font = 'bold 46px Shabnam, Tahoma, sans-serif';
-    c.fillText('niline.ir', cx, 310);
+    const site = 'niline.ir';
+    let sfs = 62;
+    c.font = 'bold ' + sfs + 'px Shabnam, Tahoma, sans-serif';
+    while (c.measureText(site).width > 470 && sfs > 28) { sfs -= 2; c.font = 'bold ' + sfs + 'px Shabnam, Tahoma, sans-serif'; }
+    c.fillText(site, cx, 314);
+    // small underline accent to make the address pop
+    const uw = c.measureText(site).width;
+    c.fillStyle = 'rgba(255,210,74,.55)';
+    c.fillRect(cx - uw / 2, 356, uw, 7);
   }
   function nilineAdTex() {
     const t = canvasTex('ad_niline', 768, 384, (c, w, h) => {
@@ -1430,36 +1443,29 @@
   }
   function buildBillboard(env, v, night) {
     const g = new THREE.Group();
-    const ads = [
-      { key: 'niline' }, { key: 'shtab', a: ['شتاب', 'مسابقه بی‌پایان', '#101a3a', '#3df2ff', '#ffd24a'] },
-      { key: 'niline' }, { key: 'paykan', a: ['پیکان', 'افسانه جاده‌ها', '#7a1f1f', '#fff0d0', '#ffd24a'] },
-      { key: 'niline' }, { key: 'pe206', a: ['پژو ۲۰۶', 'چابک و بی‌باک', '#123f6b', '#eaf6ff', '#3df2ff'] },
-      { key: 'samand', a: ['سمند', 'پادشاه جاده', '#153f2a', '#eafff2', '#ffd24a'] }
-    ];
-    const ad = ads[v % ads.length];
-    let tex;
-    if (ad.key === 'niline') tex = nilineAdTex();
-    else {
-      const a = ad.a;
-      tex = canvasTex('ad_' + ad.key, 768, 384, (c, w, h) => {
-        const gr = c.createLinearGradient(0, 0, w, h);
-        gr.addColorStop(0, a[2]); gr.addColorStop(1, '#070b18');
-        c.fillStyle = gr; c.fillRect(0, 0, w, h);
-        c.strokeStyle = a[3]; c.lineWidth = 10; c.strokeRect(10, 10, w - 20, h - 20);
-        c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillStyle = a[4]; c.font = 'bold 150px Shabnam, Tahoma, sans-serif';
-        c.fillText(a[0], w / 2, h * 0.40);
-        c.fillStyle = a[3]; c.font = 'bold 64px Shabnam, Tahoma, sans-serif';
-        c.fillText(a[1], w / 2, h * 0.76);
-      });
+    // همهٔ بیلبوردهای داخل شهر و کنار جاده فقط تبلیغ نیلاین را نشان می‌دهند
+    const tex = nilineAdTex();
+    const py = 1180;
+    for (const x of [-540, 540]) g.add(mesh(cylG(36, 46, 1120, 6), M.rim, x, 560, 0));
+    // cross braces under the panel
+    for (const s of [-1, 1]) {
+      const br = mesh(box(1, 1, 1), M.rim, s * 300, 880, 0); br.scale.set(760, 22, 22); br.rotation.z = s * 0.62; g.add(br);
     }
-    for (const x of [-430, 430]) g.add(mesh(cylG(30, 36, 840, 6), M.rim, x, 420, 0));
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(1360, 680), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
-    panel.position.set(0, 1020, 0); g.add(panel);
-    const frame = mesh(box(1, 1, 1), M.dark, 0, 1020, -14); frame.scale.set(1420, 740, 24); g.add(frame);
-    if (night) {
-      const s = Models.glowSprite(ad.key === 'niline' ? 0x5fa8ff : 0x5fd8ff, 1300); s.position.set(0, 1000, 40); g.add(s);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(1640, 820), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    panel.position.set(0, py, 0); g.add(panel);
+    const frame = mesh(box(1, 1, 1), M.dark, 0, py, -16); frame.scale.set(1710, 890, 30); g.add(frame);
+    // frame trim + two top lamps so the bigger board reads at night
+    const trim = mesh(box(1, 1, 1), L('#8fb7ff'), 0, py + 446, -14); trim.scale.set(1720, 14, 12); g.add(trim);
+    const trimB = mesh(box(1, 1, 1), L('#8fb7ff'), 0, py - 446, -14); trimB.scale.set(1720, 14, 12); g.add(trimB);
+    for (const s of [-1, 1]) {
+      const arm = mesh(box(1, 1, 1), M.rim, s * 690, py + 470, 40); arm.scale.set(26, 26, 130); g.add(arm);
+      const lampHead = mesh(box(1, 1, 1), night ? B(0xfff1c4) : L('#c9d1dc'), s * 690, py + 452, 96); lampHead.scale.set(90, 28, 42); g.add(lampHead);
+      if (night) {
+        const lg = Models.glowSprite(0xfff0c0, 420); lg.position.set(s * 690, py + 448, 100); g.add(lg);
+      }
     }
+    const glow = Models.glowSprite(0x5fa8ff, night ? 1850 : 1100);
+    glow.position.set(0, py, 40); g.add(glow);
     return g;
   }
   function facadeTex(kind, night) {
